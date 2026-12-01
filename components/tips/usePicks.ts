@@ -16,6 +16,13 @@ export function usePicks(tournamentId: number, userId: string | null) {
   const queue = useRef(Promise.resolve())
   const waiting = useRef(0)
   const anyFailed = useRef(false)
+  const reloading = useRef(false)
+  const latest = useRef(stored.data)
+
+  useEffect(() => {
+    latest.current = stored.data
+    reloading.current = false
+  }, [stored.data])
 
   // Local edits belong to the stored picks they were made on; a reload drops them.
   const picks = edited && edited.base === stored.data ? edited.picks : stored.data
@@ -39,7 +46,12 @@ export function usePicks(tournamentId: number, userId: string | null) {
         // Reload only when the queue is empty, or the fetch could miss a save that is still on its way.
         if (waiting.current > 0) return
         setState(anyFailed.current ? 'error' : 'idle')
-        if (anyFailed.current) reload()
+        // Also when a reload replaced (or is about to replace) the picks these edits were made on: it may
+        // have read the database before these saves, and would then hide them.
+        if (anyFailed.current || reloading.current || latest.current !== base) {
+          reloading.current = true
+          reload()
+        }
         anyFailed.current = false
       })
     },
