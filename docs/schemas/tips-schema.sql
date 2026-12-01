@@ -205,6 +205,13 @@ language sql stable security definer set search_path = '' as $$
                    from tips.tournaments where id = p_tournament), true)
 $$;
 
+-- The same rule as a set. The read policies use it because a subquery runs once per statement,
+-- while is_locked(tournament_id) would run once per row (7x slower on the leaderboard).
+create function tips.locked_tournaments() returns setof bigint
+language sql stable set search_path = '' as $$
+  select id from tips.tournaments where tips.is_locked(id)
+$$;
+
 -- Profile row from sign-up metadata. Guarded so other features can use Auth in this project.
 create function tips.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -401,19 +408,19 @@ create policy leave_until_locked on tips.tournament_participants for delete to a
 
 -- The three prediction tables share this pair of policies.
 create policy read_own_or_locked on tips.predictions_match for select to anon, authenticated
-  using (user_id = (select auth.uid()) or tips.is_locked(tournament_id));
+  using (user_id = (select auth.uid()) or tournament_id in (select tips.locked_tournaments()));
 create policy write_own_until_locked on tips.predictions_match for all to authenticated
   using      (user_id = (select auth.uid()) and not tips.is_locked(tournament_id))
   with check (user_id = (select auth.uid()) and not tips.is_locked(tournament_id));
 
 create policy read_own_or_locked on tips.predictions_advancement for select to anon, authenticated
-  using (user_id = (select auth.uid()) or tips.is_locked(tournament_id));
+  using (user_id = (select auth.uid()) or tournament_id in (select tips.locked_tournaments()));
 create policy write_own_until_locked on tips.predictions_advancement for all to authenticated
   using      (user_id = (select auth.uid()) and not tips.is_locked(tournament_id))
   with check (user_id = (select auth.uid()) and not tips.is_locked(tournament_id));
 
 create policy read_own_or_locked on tips.predictions_bonus for select to anon, authenticated
-  using (user_id = (select auth.uid()) or tips.is_locked(tournament_id));
+  using (user_id = (select auth.uid()) or tournament_id in (select tips.locked_tournaments()));
 create policy write_own_until_locked on tips.predictions_bonus for all to authenticated
   using      (user_id = (select auth.uid()) and not tips.is_locked(tournament_id))
   with check (user_id = (select auth.uid()) and not tips.is_locked(tournament_id));
