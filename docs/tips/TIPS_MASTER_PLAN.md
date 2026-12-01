@@ -1,6 +1,6 @@
 # Tips master plan (wigh.nu/tips)
 
-> Planning document, written 15 November 2026. Nothing here is implemented yet. The build follows the milestones in section 11.
+> Planning document, written 15 November 2026. Both stages were implemented in December 2026, see section 13 for where the code differs from this plan. The manual setup steps are in [SETUP.md](SETUP.md). The SQL in section 6 is the original design; `docs/schemas/tips-schema.sql` is what runs.
 
 ## 1. Context
 
@@ -674,6 +674,37 @@ Social sits last in Stage 1 because nothing depends on it; it can also land duri
 - Whether ESPN will carry the 2027 fixtures under the same `fifa.wwc` path, and when.
 - The current RLS state of the `public` BlueBayCup tables (no database access during planning).
 - Brevo's free limits (the page did not load); it is only the fallback SMTP provider.
+
+## 13. Where the implementation differs
+
+Fixes to the design:
+
+| Where | Change | Why |
+|---|---|---|
+| 6.2 `is_locked` | `security definer` | As the caller, a draft tournament is invisible, which read as "locked" and made its picks public |
+| 6.2 `check_stage_pick` | Takes an advisory lock, `security definer` | Parallel inserts could exceed the slots (two champions). The per-group limit did not apply in drafts |
+| 6.1 `predictions_bonus` | `answer_number` between 0 and 1000 | Postgres accepts `NaN` and sorts it above every number, so a `NaN` answer won the pool |
+| 6.4 `v_match_points` | Join on `n.tournament_id = p.tournament_id` | `using (tournament_id)` was ambiguous and failed to create |
+| 6.3 read policies | `tournament_id in (select tips.locked_tournaments())` | Evaluated once per query instead of per row: 0.16 s instead of 0.94 s for the leaderboard with 60 players |
+| 6.1 foreign keys to `tournament_teams` | `on update cascade` | A placeholder can be swapped for a team that already exists from an earlier tournament |
+| 6.1 `posts` | Replies stay in their parent's tournament; `created_at` is not insertable | Otherwise an author could post into the future |
+| 6.1 `matches` | Checks for impossible results (one score, a shootout in a decided match, ...) | |
+| 8.2 sync | Days are US Eastern dates | ESPN files a 02:00 UTC match under the day before, so some matches would never have been found |
+| 8.2 sync | Skips tournaments whose predictions are still open; winners also advance after a hand-entered result | |
+| 7 confirm link | A page with a button (`auth/confirm/page.tsx`) instead of a route handler that spends the token on GET | Hotmail opens links in mails before the reader does |
+| 9.2 `odds_cache` | Not publicly readable | It is the provider's raw data, and only the simulation needs it |
+| 9.3 odds | Events that had kicked off when the odds were fetched are ignored | Live odds already know the score |
+
+Choices the plan left open:
+
+- Results and bonus answers cannot be entered while predictions are open, and a deadline that has passed cannot move: everyone's picks are public by then.
+- Setting a knockout match's teams by hand does not lock it; only entering a result does.
+- The admin panel is in English only, like the other admin panels.
+- `fifa_points` in a team's `external_refs` feeds the simulation; without it, a line through the ranking is used.
+- Base rates for women's World Cups come from 2023 data. Those for other competitions are estimates (`scripts/tips/baselines.py`) and need a review before their first use.
+- Formats with best third-placed teams can be played, but the simulation refuses them until the third-place table exists (section 3, point 9).
+
+Answered from section 12: the-odds-api lists match odds for the women's World Cup and no winner market (checked 1 December 2026). The fixture list on Wikipedia has the dates and bracket; kickoff times are not published yet.
 
 ## Sources
 

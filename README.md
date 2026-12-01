@@ -41,6 +41,18 @@ Looks up and compares movie and TV ratings between PlayPilot profiles.
 - **Frontend:** `components/playpilot/`
 - **API:** `app/api/playpilot/ratings/route.ts`, with scraping logic in `lib/playpilot/`. It runs on the Edge runtime so it can rotate through regions (non-edge requests get rejected by PlayPilot), and streams retry progress to the client over SSE.
 
+### Tips — `/tips`
+
+A football prediction pool for World Cups and Euros: accounts, predictions that stay secret until the deadline, scoring, leaderboard, bracket, feed and simulated win chances. An admin panel at `/tips/<tournament>/admin` handles results, bonus answers and participants.
+
+- **Stack:** Next.js frontend that talks straight to Supabase (row level security is what protects the picks), FastAPI for the admin, GitHub Actions for results and simulation.
+- **Frontend:** `components/tips/`, `lib/tips/`, bonus question texts in `lib/tournaments/`
+- **API:** `/api/tips/*` in `api/tips.py`, match rules in `api/tips_rules.py`
+- **Scripts:** `scripts/tips/` — `seed.py` creates tournaments from `data/`, `sync_results.py` reads results from ESPN (`.github/workflows/tips-results-sync.yml`), `simulate.py` calculates win chances (`tips-simulate.yml`).
+- **Schema:** `docs/schemas/tips-schema.sql` (scoring lives here, as views) and `tips-stage2.sql`
+- **Tests:** `tests/tips/`, run against an embedded Postgres
+- **Setup & design notes:** `docs/tips/SETUP.md`, `docs/tips/TIPS_MASTER_PLAN.md`
+
 ### Food Expenses — `/ica-tracking`
 
 Tracks shared grocery spending from ICA receipts: monthly breakdowns, per-person budget shares, product trends and reports. Behind a login.

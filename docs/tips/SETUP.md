@@ -1,0 +1,94 @@
+# Setting up /tips
+
+Everything that has to be done by hand, in order. The code is deployed with the site; until step 3 is done, the `/tips` pages show an error instead of data and nothing else on the site is affected.
+
+## 1. Close the ICA tables (before anything else)
+
+In the Supabase SQL editor:
+
+1. Run `docs/schemas/ica-lockdown.sql`. Its last query must return no rows.
+2. Open Food Expenses and check that it still loads.
+3. Run `docs/schemas/rls-audit.sql` one query at a time and read the comments. `admin_credentials` must not be in the first result.
+
+## 2. Create the tips schema
+
+1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`.
+2. Project Settings → API → Exposed schemas: add `tips`.
+
+## 3. Email and sign-up
+
+1. **Resend:** add the domain `wigh.nu` and the DNS records it shows (MX and SPF on `send.wigh.nu`, DKIM on `resend._domainkey.wigh.nu`, `_dmarc` if there is none). They do not touch the mailbox's own MX. Create an API key limited to sending.
+2. **Supabase → Authentication → SMTP:** host `smtp.resend.com`, port 465, user `resend`, password = the API key, sender `tips@wigh.nu`.
+3. **Authentication → URL configuration:** site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
+4. **Authentication → Providers → Email:** turn on "Confirm email" and set the minimum password length to 8.
+5. **Authentication → Email templates:** replace the two templates with the ones at the end of this file.
+6. Turn on sign-ups. Create an account with a Gmail and a Hotmail address, and reset the password of both. Check that the mails are not in spam.
+
+## 4. Create the tournaments
+
+```bash
+uv run scripts/tips/seed.py wwc2027     # prints the join code
+uv run scripts/tips/seed.py test2023    # optional, for the rehearsal in step 6
+```
+
+Both start as drafts, hidden from players. `https://wigh.nu/tips/wwc2027/admin` (the same login as Blue Bay Cup) sets the status, join code, deadline, results and bonus answers.
+
+**The 2027 file holds dummy data:** real dates and bracket, but placeholder teams (everyone except Brazil), rankings and kickoff times. After the draw on 11 December, edit `scripts/tips/data/wwc2027.json` and run the seed again. For each team, set the real code, names, `fifa_rank` and `external_refs.fifa_points`, change the matches to the new code, and add `"replaces": "B2"` with the placeholder's code. Do the same in February for the last three. The results sync finds teams by FIFA code, so the code must match ESPN's (`external_refs.espn` overrides it). If the odds API spells a name differently, set `external_refs.odds`.
+
+## 5. GitHub and Vercel
+
+| Where | Name | For |
+|---|---|---|
+| GitHub secrets | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NTFY_TOPIC`, `ODDS_API_KEY` | already there for the other workflows |
+| Vercel env | `GITHUB_DISPATCH_TOKEN` | the "Recalculate win chances" button. Fine-grained token for this repo, Actions read/write. Expires after at most a year |
+
+The keep-alive cron is in `vercel.json` and needs nothing.
+
+## 6. Rehearsal
+
+Run `test2023` through the real system before inviting anyone. Its matches are in the past, so its deadline is too; open it by hand:
+
+```sql
+update tips.tournaments set status = 'active', prediction_deadline = now() + interval '1 hour' where slug = 'test2023';
+```
+
+Join with two accounts, predict, and let the hour pass (or set the deadline to `now()`). Then run the "Tips results sync" workflow by hand a few times: each run fills in what the previous one made possible. Run "Tips simulation", enter the bonus answers and archive.
+
+Afterwards remove it, or its result stays in the all-time table. This deletes all its picks and posts:
+
+```sql
+delete from tips.tournaments where slug = 'test2023';
+```
+
+## Running the tests
+
+```bash
+uv run --group test python -m unittest discover -s tests/tips -t .   # schema, RLS, API, seed, sync, simulation
+node --test "lib/**/*.test.mjs"                                      # standings, pick warnings, redirects
+```
+
+The Python tests start their own Postgres from a wheel. They need no Docker, no Supabase CLI and no network, and never read `.env.local`.
+
+## Email templates
+
+The links open a page with a button. Hotmail and other mail scanners open every link in a mail, which would use up a one-time link before the reader clicks it.
+
+**Confirm signup**, subject `Bekräfta ditt konto / Confirm your account`:
+
+```html
+<p>Hej! Bekräfta ditt konto på wigh.nu/tips:</p>
+<p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=email">Bekräfta kontot</a></p>
+<hr>
+<p>Hi! Confirm your account at wigh.nu/tips:</p>
+<p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm the account</a></p>
+```
+
+**Reset password**, subject `Nytt lösenord / New password`:
+
+```html
+<p>Hej! Välj ett nytt lösenord på wigh.nu/tips. Om du inte bad om det kan du strunta i mejlet.</p>
+<p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Välj nytt lösenord</a></p>
+<hr>
+<p>Hi! Choose a new password at wigh.nu/tips. If you did not ask for this, ignore this email.</p>
+<p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
+```
