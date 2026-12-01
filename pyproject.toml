@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 # Only what the Vercel API function imports; Vercel installs with `uv sync --no-dev`.
 dependencies = [
     "fastapi>=0.115,<1.0",
+    "openpyxl>=3.1,<4.0",
     "requests==2.34.2",
     "supabase>=2.9,<3.0",
 ]

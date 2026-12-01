@@ -1065,3 +1065,7 @@ app.include_router(fpl_router)
 from .ica_tracking import router as ica_tracking_router  # noqa: E402
 
 app.include_router(ica_tracking_router)
+
+from .tips import router as tips_router  # noqa: E402
+
+app.include_router(tips_router)

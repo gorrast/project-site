@@ -1,0 +1,288 @@
+"""The admin API against the real schema. Only the Supabase client is swapped out."""
+
+import hashlib
+import io
+import os
+from unittest.mock import Mock, patch
+
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+os.environ.setdefault("ADMIN_SESSION_SECRET", "test-secret")
+
+from api.index import app  # noqa: E402
+from api.tips import TIPS_ADMIN_COOKIE, router  # noqa: E402
+from scripts.tips.seed import seed  # noqa: E402
+from tests.tips.harness import Client, TipsTestCase  # noqa: E402
+from tests.tips.test_seed import TEST2023  # noqa: E402
+
+A = "/api/tips/admin"
+
+
+class ApiTestCase(TipsTestCase):
+    def setUp(self):
+        super().setUp()
+        for target, role in (("api.tips.admin_client", "service_role"), ("api.admin_auth.admin_client", "service_role"),
+                             ("api.tips.anon_client", "anon")):
+            p = patch(target, lambda role=role: Client(self.uri, role))
+            p.start()
+            self.addCleanup(p.stop)
+        self.pg.execute("insert into admin_credentials values ('hugo', %s, 'salt')", (hashlib.sha256(b"saltpw").hexdigest(),))
+        # https, or the Secure cookie is never sent back
+        self.http = TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+        self.tid, self.code = seed(self.service, TEST2023)
+        self.pg.execute("update tips.tournaments set status = 'active'")
+
+    def login(self):
+        self.assertEqual(self.http.post(f"{A}/login", json={"username": "hugo", "password": "pw"}).status_code, 200)
+
+    def match(self, no):
+        return self.service.table("matches").select("*").eq("match_no", no).execute().data[0]
+
+    def patch_match(self, no, **body):
+        return self.http.patch(f"{A}/matches/{self.match(no)['id']}", json=body)
+
+    def team(self, code):
+        return self.pg.execute("select id from tips.teams where code = %s", (code,)).fetchone()[0]
+
+    def player(self, name):
+        uid = self.user(name)
+        self.service.table("tournament_participants").insert({"tournament_id": self.tid, "user_id": uid}).execute()
+        return uid
+
+    def ok(self, response):
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def refused(self, response, status):
+        self.assertEqual(response.status_code, status, response.text)
+        return response.json().get("error")
+
+
+class AuthTest(ApiTestCase):
+    def test_every_admin_route_needs_the_tips_cookie(self):
+        routes = [(m, r.path) for r in router.routes if r.path.startswith(A) for m in r.methods]
+        open_ = {f"{A}/login", f"{A}/logout"}
+        self.assertGreater(len(routes), 10)
+        for cookie in (None, "admin_session", "ica_admin_session", TIPS_ADMIN_COOKIE):
+            self.http.cookies.clear()
+            if cookie:
+                self.http.cookies.set(cookie, "e30.forged")
+            for method, path in routes:
+                if path not in open_:
+                    url = path.format(slug="test2023", match_id=1, team_id=1, question_key="x", user_id="00000000-0000-0000-0000-000000000000")
+                    self.refused(self.http.request(method, url, json={}), 401)
+
+    def test_login(self):
+        self.refused(self.http.post(f"{A}/login", json={"username": "hugo", "password": "nope"}), 401)
+        self.refused(self.http.post(f"{A}/login", json={"username": "nobody", "password": "pw"}), 401)
+        self.login()
+        self.assertTrue(self.ok(self.http.get(f"{A}/check"))["authenticated"])
+        self.http.post(f"{A}/logout")
+        self.refused(self.http.get(f"{A}/check"), 401)
+
+
+class ResultsTest(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.login()
+
+    def test_group_result(self):
+        self.ok(self.patch_match(1, home_score=1, away_score=0, late_decided=True))
+        m = self.match(1)
+        self.assertEqual((m["home_score"], m["away_score"], m["late_decided"], m["result_locked"]), (1, 0, True, True))
+
+    def test_a_result_can_be_cleared_and_handed_back_to_the_sync(self):
+        self.ok(self.patch_match(1, home_score=1, away_score=0))
+        self.ok(self.patch_match(1, home_score=None, away_score=None, late_decided=None, result_locked=False))
+        m = self.match(1)
+        self.assertEqual((m["home_score"], m["result_locked"]), (None, False))
+
+    def test_invalid_results(self):
+        for body in ({"home_score": 1}, {"home_score": 1, "away_score": 1, "home_pens": 4, "away_pens": 3},
+                     {"home_team_id": self.team("SWE")}, {}):
+            self.refused(self.patch_match(1, **body), 400)
+        self.refused(self.patch_match(1, home_score=-1, away_score=0), 422)
+        self.refused(self.http.patch(f"{A}/matches/999999", json={"home_score": 1, "away_score": 1}), 404)
+        self.refused(self.patch_match(49, home_score=1, away_score=0), 400)  # teams not set
+        sui, esp = self.team("SUI"), self.team("ESP")
+        self.refused(self.patch_match(49, home_team_id=sui, away_team_id=sui), 400)
+        self.refused(self.patch_match(49, home_team_id=10**6), 400)
+        self.ok(self.patch_match(49, home_team_id=sui, away_team_id=esp))
+        self.refused(self.patch_match(49, home_score=1, away_score=1), 400)  # no shootout
+        self.refused(self.patch_match(49, home_score=2, away_score=1, home_pens=1, away_pens=0), 400)
+        self.refused(self.patch_match(49, home_score=1, away_score=1, home_pens=3, away_pens=3), 400)
+        self.ok(self.patch_match(49, home_score=1, away_score=1, home_pens=3, away_pens=4))
+
+    def test_setting_only_the_teams_leaves_the_result_to_the_sync(self):
+        self.ok(self.patch_match(49, home_team_id=self.team("SUI"), away_team_id=self.team("ESP")))
+        self.assertFalse(self.match(49)["result_locked"])
+
+    def test_winners_advance_and_corrections_follow(self):
+        self.ok(self.patch_match(61, home_team_id=self.team("ESP"), away_team_id=self.team("SWE")))
+        self.assertEqual(self.ok(self.patch_match(61, home_score=2, away_score=1))["advanced"], 2)
+        self.assertEqual((self.match(64)["home_team_id"], self.match(63)["home_team_id"]), (self.team("ESP"), self.team("SWE")))
+        self.ok(self.patch_match(61, home_score=2, away_score=3))
+        self.assertEqual((self.match(64)["home_team_id"], self.match(63)["home_team_id"]), (self.team("SWE"), self.team("ESP")))
+
+    def test_no_results_while_predictions_are_open(self):
+        self.deadline("test2023", "1 hour")
+        self.refused(self.patch_match(1, home_score=1, away_score=0), 409)
+
+
+class TournamentTest(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.login()
+
+    def url(self, rest=""):
+        return f"{A}/test2023{rest}"
+
+    def test_overview_counts_picks_but_never_shows_them(self):
+        ann = self.player("Ann")
+        self.player("bob")
+        for no in (1, 2):
+            self.service.table("predictions_match").insert({"tournament_id": self.tid, "user_id": ann, "match_id": self.match(no)["id"], "pick": "1"}).execute()
+        self.service.table("predictions_advancement").insert({"tournament_id": self.tid, "user_id": ann, "stage": "r16", "team_id": self.team("SWE")}).execute()
+        for key in ("sweden_goals", "top_scorer_goals"):
+            self.service.table("predictions_bonus").insert({"tournament_id": self.tid, "user_id": ann, "question_key": key, "answer_number": 7}).execute()
+        self.ok(self.http.put(self.url("/bonus/sweden_goals"), json={"active": False}))
+        data = self.ok(self.http.get(self.url()))
+        self.assertEqual([(p["display_name"], p["picks"]) for p in data["participants"]], [("Ann", 4), ("bob", 0)])
+        self.assertEqual(data["picksTotal"], 48 + 32 + 6)
+        self.assertEqual((data["joinCode"], data["locked"], len(data["teams"]), len(data["matches"])), (self.code, True, 32, 64))
+        self.assertEqual(data["teams"][0]["name_sv"], "Norge")
+        self.assertNotIn("id", data["teams"][0])
+        self.assertNotIn("pick", {k for p in data["participants"] for k in p})
+
+    def test_counts_survive_the_1000_row_page(self):
+        for i in range(25):
+            uid = self.player(f"P{i:02}")
+            self.pg.execute("""insert into tips.predictions_match (tournament_id, user_id, match_id, pick)
+                               select tournament_id, %s, id, '1' from tips.matches where stage = 'group'""", (uid,))
+        data = self.ok(self.http.get(self.url()))
+        self.assertEqual({p["picks"] for p in data["participants"]}, {48})
+
+    def test_unknown_tournament(self):
+        self.refused(self.http.get(f"{A}/nope"), 404)
+
+    def test_settings(self):
+        self.deadline("test2023", "-400 days")
+        self.refused(self.http.patch(self.url(), json={"prediction_deadline": "2023-07-20T06:00:00Z"}), 409)  # already passed
+        self.pg.execute("update tips.matches set kickoff = kickoff + interval '20 years'")
+        self.deadline("test2023", "1 day")
+        self.ok(self.http.patch(self.url(), json={"prediction_deadline": "2043-07-20T07:00:00Z", "join_code": "nykod1"}))
+        self.refused(self.http.patch(self.url(), json={"prediction_deadline": "2043-07-20T07:00:01Z"}), 400)
+        self.refused(self.http.patch(self.url(), json={"prediction_deadline": "2043-07-20T07:00:00"}), 422)  # no time zone
+        self.assertEqual(self.ok(self.http.get(self.url()))["joinCode"], "nykod1")
+        for bad in ({"join_code": "kort"}, {"join_code": "med blanksteg"}, {"status": "archived"}):
+            self.refused(self.http.patch(self.url(), json=bad), 422)
+        self.ok(self.http.patch(self.url(), json={"status": "draft"}))
+
+    def test_teams(self):
+        swe = self.team("SWE")
+        self.refused(self.http.patch(self.url(f"/teams/{swe}"), json={"fifa_rank": 1}), 409)
+        self.ok(self.http.patch(self.url(f"/teams/{swe}"), json={"fifa_rank": 3, "name_en": "Sverige!"}))  # rank unchanged
+        self.refused(self.http.patch(self.url(f"/teams/{swe}"), json={"code": "NOR"}), 409)
+        self.refused(self.http.patch(self.url("/teams/99999"), json={"code": "XX"}), 404)
+        self.deadline("test2023", "1 hour")
+        self.ok(self.http.patch(self.url(f"/teams/{swe}"), json={"fifa_rank": 1, "code": "SVE"}))
+        self.assertEqual(self.team("SVE"), swe)
+
+    def test_bonus_answers(self):
+        put = lambda key, **body: self.http.put(self.url(f"/bonus/{key}"), json=body)
+        self.ok(put("sweden_goals", correct_number=12))
+        self.ok(put("top_scoring_team", correct_teams=[self.team("JPN"), self.team("ESP")]))
+        self.ok(put("last_match_4plus_goals", correct_choices=["r16"]))
+        self.ok(put("sweden_goals", correct_number=None))
+        self.refused(put("sweden_goals", correct_teams=[1]), 400)
+        self.refused(put("top_scoring_team", correct_teams=[10**6]), 400)
+        self.refused(put("top_scoring_team", correct_teams=[]), 422)
+        self.refused(put("sweden_goals", active=None), 400)
+        self.refused(put("nope", active=True), 404)
+        self.deadline("test2023", "1 hour")
+        self.refused(put("sweden_goals", correct_number=12), 409)
+        self.ok(put("sweden_goals", active=False))
+
+    def test_removing_a_participant(self):
+        ann = self.player("Ann")
+        self.ok(self.http.delete(self.url(f"/participants/{ann}")))
+        self.refused(self.http.delete(self.url(f"/participants/{ann}")), 404)
+        self.refused(self.http.delete(self.url("/participants/not-a-uuid")), 422)
+
+    def finish(self):
+        self.pg.execute("update tips.matches set home_score = 1, away_score = 0 where stage = 'group'")
+        for no in range(49, 65):
+            self.pg.execute("""update tips.matches set home_team_id = (select min(id) from tips.teams),
+                               away_team_id = (select max(id) from tips.teams), home_score = 1, away_score = 0 where match_no = %s""", (no,))
+
+    def test_archive(self):
+        ann, bob = self.player("Ann"), self.player("Bob")
+        self.service.table("predictions_match").insert({"tournament_id": self.tid, "user_id": ann, "match_id": self.match(1)["id"], "pick": "1"}).execute()
+        self.assertIn("without a result", self.refused(self.http.post(self.url("/archive")), 409))
+        self.finish()
+        self.assertIn("sweden_goals", self.refused(self.http.post(self.url("/archive")), 409))
+        self.pg.execute("update tips.bonus_questions set correct_number = 0 where answer_type = 'number'")
+        self.pg.execute("update tips.bonus_questions set correct_choices = '{sf}' where answer_type = 'choice'")
+        self.assertIn("top_scoring_team", self.refused(self.http.post(self.url("/archive")), 409))
+        self.ok(self.http.put(self.url("/bonus/top_scoring_team"), json={"active": False}))
+        self.assertEqual(self.ok(self.http.post(self.url("/archive")))["players"], 2)
+        history = {r["user_id"]: r["final_rank"] for r in self.anon.table("tournament_history").select("*").execute().data}
+        self.assertEqual(history, {ann: 1, bob: 2})
+        self.assertEqual(self.anon.table("tournaments").select("status").execute().data, [{"status": "archived"}])
+        for response in (self.http.post(self.url("/archive")), self.http.patch(self.url(), json={"status": "active"}),
+                         self.patch_match(1, home_score=2, away_score=0), self.http.delete(self.url(f"/participants/{ann}")),
+                         self.http.put(self.url("/bonus/sweden_goals"), json={"active": True})):
+            self.refused(response, 409)
+
+    def test_simulate_dispatch(self):
+        with patch.dict(os.environ, {"GITHUB_DISPATCH_TOKEN": ""}):
+            self.refused(self.http.post(self.url("/simulate")), 503)
+        for status, expected in ((204, 200), (401, 502), (500, 502)):
+            with patch.dict(os.environ, {"GITHUB_DISPATCH_TOKEN": "t"}), patch("api.tips.requests.post", return_value=Mock(status_code=status)) as post:
+                self.assertEqual(self.http.post(self.url("/simulate")).status_code, expected)
+                self.assertEqual(post.call_args.kwargs["json"]["inputs"], {"mode": "simulate_only", "slug": "test2023"})
+
+
+class PublicTest(ApiTestCase):
+    def sheets(self):
+        response = self.http.get("/api/tips/test2023/export.xlsx")
+        self.assertEqual(response.status_code, 200)
+        return load_workbook(io.BytesIO(response.content))
+
+    def test_keepalive(self):
+        self.ok(self.http.get("/api/tips/keepalive"))
+
+    def test_export(self):
+        ann = self.player('=HYPERLINK("https://example.com")')
+        self.service.table("predictions_match").insert({"tournament_id": self.tid, "user_id": ann, "match_id": self.match(1)["id"], "pick": "2"}).execute()
+        self.service.table("predictions_advancement").insert([
+            {"tournament_id": self.tid, "user_id": ann, "stage": "final", "team_id": self.team(c)} for c in ("SWE", "ESP")]).execute()
+        self.service.table("predictions_bonus").insert([
+            {"tournament_id": self.tid, "user_id": ann, "question_key": "sweden_goals", "answer_number": 0}]).execute()
+        self.service.table("predictions_bonus").insert([
+            {"tournament_id": self.tid, "user_id": ann, "question_key": "top_scoring_team", "answer_team_id": self.team("JPN")}]).execute()
+        book = self.sheets()
+        self.assertEqual(book.sheetnames, ["Standings", "Match picks", "Stage picks", "Bonus answers", "Results"])
+        name = book["Standings"]["A2"]
+        self.assertEqual((name.data_type, name.value), ("s", '=HYPERLINK("https://example.com")'))
+        rows = {ws.title: list(ws.values) for ws in book}
+        self.assertEqual(rows["Match picks"][0][1], "Nya Zeeland - Norge")
+        self.assertEqual(rows["Match picks"][1][1], "2")
+        stage = dict(zip(rows["Stage picks"][0], rows["Stage picks"][1]))
+        self.assertEqual(stage["final"], "Spanien, Sverige")
+        bonus = dict(zip(rows["Bonus answers"][0], rows["Bonus answers"][1]))
+        self.assertEqual((bonus["sweden_goals"], bonus["top_scoring_team"], bonus["top_scorer_goals"]), (0, "Japan", None))
+        self.assertEqual((len(rows["Results"]), rows["Results"][49][3]), (65, "1A"))
+
+    def test_export_before_the_deadline_contains_no_picks(self):
+        ann = self.player("Ann")
+        self.service.table("predictions_match").insert({"tournament_id": self.tid, "user_id": ann, "match_id": self.match(1)["id"], "pick": "2"}).execute()
+        self.deadline("test2023", "1 hour")
+        picks = list(self.sheets()["Match picks"].values)[1]
+        self.assertEqual(set(picks), {"Ann", None})
+
+    def test_export_of_drafts_and_unknown_tournaments(self):
+        self.refused(self.http.get("/api/tips/nope/export.xlsx"), 404)
+        self.pg.execute("update tips.tournaments set status = 'draft'")
+        self.refused(self.http.get("/api/tips/test2023/export.xlsx"), 404)

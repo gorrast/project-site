@@ -3,6 +3,10 @@
     { "source": "/api/todos", "destination": "/api/index" },
     { "source": "/api/bluebaycup/:path*", "destination": "/api/index" },
     { "source": "/api/fpl/:path*", "destination": "/api/index" },
-    { "source": "/api/ica-tracking/:path*", "destination": "/api/index" }
+    { "source": "/api/ica-tracking/:path*", "destination": "/api/index" },
+    { "source": "/api/tips/:path*", "destination": "/api/index" }
+  ],
+  "crons": [
+    { "path": "/api/tips/keepalive", "schedule": "23 5 * * *" }
   ]
 }
