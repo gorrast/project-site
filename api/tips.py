@@ -165,7 +165,10 @@ def get_admin_tournament(slug: str):
         "tournament": tournament,
         "locked": is_locked(tournament),
         "joinCode": secret[0]["join_code"] if secret else None,
-        "teams": [{**e, **{k: v for k, v in teams[e["team_id"]].items() if k != "id"}} for e in entries],
+        "teams": sorted(
+            ({**e, **{k: v for k, v in teams[e["team_id"]].items() if k != "id"}} for e in entries),
+            key=lambda t: (t["group_letter"], t["fifa_rank"] or 999),
+        ),
         "matches": matches,
         "bonus": questions,
         "picksTotal": sum(m["stage"] == "group" for m in matches) + sum(s["slots"] for s in stages) + len(active),

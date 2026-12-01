@@ -45,7 +45,7 @@ function Question({ q, slug, data, reload }: { q: BonusQuestion } & AdminTabProp
             return (
               <button
                 key={o.value} type="button" aria-pressed={on}
-                onClick={() => setChosen(on ? chosen.filter(c => c !== o.value) : [...chosen, o.value])}
+                onClick={() => setChosen(c => (c.includes(o.value) ? c.filter(x => x !== o.value) : [...c, o.value]))}
                 className={`h-8 cursor-pointer rounded-full border px-3 text-[13px] ${on ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong text-ink-2'}`}
               >
                 {o.label}

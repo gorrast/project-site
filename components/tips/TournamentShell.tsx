@@ -74,7 +74,7 @@ export function TournamentShell({ slug, children }: { slug: string; children: Re
           </Notice>
         </div>
       )}
-      <nav aria-label={tournament.name} className="mb-10 flex overflow-x-auto border-b border-line">
+      <nav aria-label={tournament.name} className="mb-10 flex overflow-x-auto overflow-y-hidden border-b border-line">
         {tabs.map(tab => {
           const active = pathname === tab.href
           return (

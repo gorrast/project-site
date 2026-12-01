@@ -28,18 +28,19 @@ export function Leaderboard() {
         <p className="text-sm text-ink-3">{t('nobodyYet')}</p>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-          <Table className={locked ? 'min-w-[640px]' : undefined}>
+          <Table className={locked ? 'min-w-[520px]' : undefined}>
             <TableHeader>
               <TableRow>
                 {locked && <TableHead className="w-10 pl-5">#</TableHead>}
-                <TableHead className={cn('w-full', !locked && 'pl-5')}>{t('player')}</TableHead>
+                <TableHead className={cn('bbc:w-full', !locked && 'pl-5')}>{t('player')}</TableHead>
                 {locked && (
                   <>
+                    {/* Right after the name, so a phone shows it without scrolling. */}
+                    <TableHead className="px-2 text-right">{t('total')}</TableHead>
                     <TableHead className="px-2 text-right">{t('matchesCol')}</TableHead>
                     <TableHead className="px-2 text-right">{t('stagesCol')}</TableHead>
                     <TableHead className="px-2 text-right">{t('bonusCol')}</TableHead>
-                    <TableHead className="px-2 text-right">{t('medalCol')}</TableHead>
-                    <TableHead className="pr-5 pl-2 text-right">{t('total')}</TableHead>
+                    <TableHead className="pr-5 pl-2 text-right">{t('medalCol')}</TableHead>
                   </>
                 )}
               </TableRow>
@@ -59,11 +60,11 @@ export function Leaderboard() {
                   </TableCell>
                   {locked && (
                     <>
+                      <TableCell className="px-2 text-right font-mono font-medium tabular-nums">{points(r.total)}</TableCell>
                       <TableCell className={NUM}>{points(r.match_points)}</TableCell>
                       <TableCell className={NUM}>{points(r.advancement_points)}</TableCell>
                       <TableCell className={NUM}>{points(r.bonus_points)}</TableCell>
-                      <TableCell className={NUM}>{r.medal_points ? points(r.medal_points) : '–'}</TableCell>
-                      <TableCell className="pr-5 pl-2 text-right font-mono font-medium tabular-nums">{points(r.total)}</TableCell>
+                      <TableCell className={cn(NUM, 'pr-5')}>{r.medal_points ? points(r.medal_points) : '–'}</TableCell>
                     </>
                   )}
                 </TableRow>

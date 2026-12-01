@@ -90,7 +90,7 @@ const dict = {
   groupMatchesCaption: { sv: '1 = hemmaseger, X = oavgjort, 2 = bortaseger. FIFA-ranking inom parentes.', en: '1 = home win, X = draw, 2 = away win. FIFA ranking in brackets.' },
   group: { sv: 'Grupp {letter}', en: 'Group {letter}' },
   stagePicks: { sv: 'Slutspel', en: 'Knockout stages' },
-  stagePicksCaption: { sv: 'Välj vilka lag som når varje omgång. Kvartsfinal och framåt ger dubbla poäng.', en: 'Pick the teams that reach each round. The quarter-finals and later score double.' },
+  stagePicksCaption: { sv: 'Lagen som når varje omgång. Kvartsfinal och framåt ger dubbla poäng.', en: 'The teams that reach each round. The quarter-finals and later score double.' },
   bonusPicks: { sv: 'Extrafrågor', en: 'Bonus questions' },
   bonusCaption: { sv: 'Samma poäng oavsett vad de andra svarar. Nära rätt ger delpoäng på frågor med ett tal.', en: 'Worth the same whatever the others answer. Close answers to number questions score partially.' },
   progress: { sv: '{done}/{total} ifyllt', en: '{done}/{total} done' },
