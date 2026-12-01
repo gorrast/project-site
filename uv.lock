@@ -796,7 +796,11 @@ pipeline = [
     { name = "pandas" },
     { name = "scikit-learn" },
 ]
+simulation = [
+    { name = "numpy" },
+]
 test = [
+    { name = "numpy" },
     { name = "pgserver" },
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -820,7 +824,9 @@ pipeline = [
     { name = "pandas", specifier = ">=2.2,<3.0" },
     { name = "scikit-learn", specifier = ">=1.5,<2.0" },
 ]
+simulation = [{ name = "numpy", specifier = ">=2" }]
 test = [
+    { name = "numpy", specifier = ">=2" },
     { name = "pgserver", specifier = ">=0.1.4" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]

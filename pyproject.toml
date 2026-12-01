@@ -24,8 +24,13 @@ dev = [
     "tqdm>=4.70.1",
 ]
 
+# Tips simulation (GitHub Actions): `uv run --no-dev --group simulation ...`
+simulation = [
+    "numpy>=2",
+]
 # Tests (tests/): an embedded Postgres, so no Docker or Supabase CLI is needed.
 test = [
+    "numpy>=2",
     "pgserver>=0.1.4",
     "psycopg[binary]>=3.2",
 ]
