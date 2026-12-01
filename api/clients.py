@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import Callable, Optional
 
 from supabase import Client, create_client
 
@@ -25,3 +25,16 @@ def admin_client() -> Client:
             os.environ["SUPABASE_SERVICE_ROLE_KEY"],
         )
     return _admin_client
+
+
+def fetch_all(build_query: Callable[[], object], page_size: int = 1000) -> list[dict]:
+    """PostgREST caps unfiltered selects around ~1000 rows; page through with
+    .range() until a short page signals the end."""
+    rows: list[dict] = []
+    offset = 0
+    while True:
+        page = build_query().range(offset, offset + page_size - 1).execute().data
+        rows.extend(page)
+        if len(page) < page_size:
+            return rows
+        offset += page_size

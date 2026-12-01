@@ -9,7 +9,7 @@ directly instead of recomputing a fallback on every request.
 """
 
 from datetime import datetime, timezone
-from typing import Callable, Literal, Optional
+from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from .admin_auth import LoginBody, authenticate_admin, require_admin_cookie, set_admin_cookie
-from .clients import admin_client
+from .clients import admin_client, fetch_all
 
 router = APIRouter(prefix="/api/ica-tracking")
 
@@ -176,19 +176,6 @@ def tally(receipts: list[dict], lines_by_receipt: dict, products_by_raw: dict) -
 # ---------------------------------------------------------------------------
 
 
-def _fetch_all(build_query: Callable[[], object], page_size: int = 1000) -> list[dict]:
-    """PostgREST caps unfiltered selects around ~1000 rows; page through with
-    .range() until a short page signals the end."""
-    rows: list[dict] = []
-    offset = 0
-    while True:
-        page = build_query().range(offset, offset + page_size - 1).execute().data
-        rows.extend(page)
-        if len(page) < page_size:
-            return rows
-        offset += page_size
-
-
 def load_all() -> tuple[list[dict], dict, dict]:
     # Every paginated query below orders by its table's actual primary key
     # (unique, so pagination gets a stable total order) — never by a
@@ -199,19 +186,19 @@ def load_all() -> tuple[list[dict], dict, dict]:
     # table crosses the page size — this bit the receipt_lines fetch for
     # real once it passed 1000 rows (see scripts/kivra/NOTICE.md).
     client = admin_client()
-    receipts = _fetch_all(
+    receipts = fetch_all(
         lambda: client.schema("ica")
         .table("receipts")
         .select("id,kivra_id,purchased_at,buyer,store,total,excluded")
         .order("id")
     )
-    lines = _fetch_all(
+    lines = fetch_all(
         lambda: client.schema("ica")
         .table("receipt_lines")
         .select("id,receipt_id,line_no,raw_name,quantity,line_total,consumer,applies_to_line_id")
         .order("id")
     )
-    products = _fetch_all(
+    products = fetch_all(
         lambda: client.schema("ica")
         .table("products")
         .select("raw_name,display_name,category,default_consumer")
