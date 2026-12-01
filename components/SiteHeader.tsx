@@ -15,6 +15,7 @@ const PROJECTS = [
   { path: '/fpl-pred', project: 'fpl', name: 'FPL Predictions' },
   { path: '/playpilot', project: 'playpilot', name: 'PlayPilot' },
   { path: '/ica-tracking', project: 'food', name: 'Food Expenses' },
+  { path: '/tips', project: 'tips', name: 'Tips' },
 ]
 
 export function SiteHeader() {
