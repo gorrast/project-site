@@ -119,3 +119,17 @@ export interface Post {
   body: string
   created_at: string
 }
+
+export interface SimulationRun {
+  id: number
+  created_at: string
+  matches_played: number
+  odds_fetched_at: string | null
+}
+
+export interface Chance {
+  user_id: string
+  p_win: number
+  p_top3: number
+  expected_points: number
+}

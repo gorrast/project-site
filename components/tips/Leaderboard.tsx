@@ -5,18 +5,22 @@ import { SectionHeading } from '@/components/SectionHeading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useLoad, useSession } from '@/lib/tips/hooks'
 import { useT } from '@/lib/tips/i18n'
-import { fetchLeaderboard } from '@/lib/tips/queries'
+import { fetchAnalysis, fetchLeaderboard } from '@/lib/tips/queries'
 import { cn } from '@/lib/utils'
+import { ChanceChart } from './ChanceChart'
 import { useTournament } from './TournamentShell'
 import { LoadState } from './ui'
 
 const NUM = 'px-2 text-right font-mono text-[13px] text-ink-2 tabular-nums'
 
 export function Leaderboard() {
-  const { t, points } = useT()
+  const { t, points, percent } = useT()
   const { tournament, matches, locked } = useTournament()
   const userId = useSession()?.user.id
   const { data, failed, reload } = useLoad(`${tournament.id}`, () => fetchLeaderboard(tournament.id))
+  const analysis = useLoad(locked ? `${tournament.id}` : null, () => fetchAnalysis(tournament.id)).data
+  const latest = analysis?.runs.at(-1)
+  const chances = latest && analysis?.chances.get(latest.id)
   if (!data) return <LoadState failed={failed} reload={reload} />
 
   const played = matches.filter(m => m.home_score !== null).length
@@ -37,6 +41,7 @@ export function Leaderboard() {
                   <>
                     {/* Right after the name, so a phone shows it without scrolling. */}
                     <TableHead className="px-2 text-right">{t('total')}</TableHead>
+                    {chances && <TableHead className="px-2 text-right">{t('winChance')}</TableHead>}
                     <TableHead className="px-2 text-right">{t('matchesCol')}</TableHead>
                     <TableHead className="px-2 text-right">{t('stagesCol')}</TableHead>
                     <TableHead className="px-2 text-right">{t('bonusCol')}</TableHead>
@@ -61,6 +66,7 @@ export function Leaderboard() {
                   {locked && (
                     <>
                       <TableCell className="px-2 text-right font-mono font-medium tabular-nums">{points(r.total)}</TableCell>
+                      {chances && <TableCell className={NUM}>{chances.has(r.user_id) ? percent(chances.get(r.user_id)!.p_win) : '–'}</TableCell>}
                       <TableCell className={NUM}>{points(r.match_points)}</TableCell>
                       <TableCell className={NUM}>{points(r.advancement_points)}</TableCell>
                       <TableCell className={NUM}>{points(r.bonus_points)}</TableCell>
@@ -73,6 +79,7 @@ export function Leaderboard() {
           </Table>
         </div>
       )}
+      {analysis && latest && <ChanceChart analysis={analysis} players={data} initial={userId} />}
     </>
   )
 }

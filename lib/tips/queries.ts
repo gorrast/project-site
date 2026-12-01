@@ -1,7 +1,7 @@
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type {
-  BonusAnswer, BonusQuestion, CareerRow, LeaderboardRow, Match, MatchPick, Participant, Picks, Points, Post, Stage,
-  StageConfig, Team, Tournament,
+  BonusAnswer, BonusQuestion, CareerRow, Chance, LeaderboardRow, Match, MatchPick, Participant, Picks, Points, Post,
+  SimulationRun, Stage, StageConfig, Team, Tournament,
 } from './types'
 
 // Everything here runs in the browser with the visitor's own session: RLS decides what comes back
@@ -162,6 +162,42 @@ export const clearBonus = (tournamentId: number, userId: string, key: string) =>
     db().from('predictions_bonus').delete()
       .eq('tournament_id', tournamentId).eq('user_id', userId).eq('question_key', key).select()
   )
+
+// ─── Analysis (stage 2) ──────────────────────────────────────────────────────
+
+export interface AnalysisData {
+  /** oldest first */
+  runs: SimulationRun[]
+  /** run id → user id → chance */
+  chances: Map<number, Map<string, Chance>>
+}
+
+const PAGE = 1000 // PostgREST's row limit
+
+/** Empty before the first run, and also when the stage 2 tables have not been created yet. */
+export async function fetchAnalysis(tournamentId: number): Promise<AnalysisData> {
+  const runs = await rows<SimulationRun>(
+    db().from('simulation_runs').select('*').eq('tournament_id', tournamentId).order('id', { ascending: false }).limit(200)
+  ).catch((error: { code?: string }) => {
+    // PGRST205 / 42P01: no such table
+    if (error.code === 'PGRST205' || error.code === '42P01') return []
+    throw error
+  })
+  runs.reverse()
+  const chances = new Map<number, Map<string, Chance>>()
+  if (runs.length === 0) return { runs, chances }
+  for (let from = 0; ; from += PAGE) {
+    const page = await rows<Chance & { run_id: number }>(
+      db().from('simulation_results').select('*').in('run_id', runs.map(r => r.id)).order('run_id').order('user_id').range(from, from + PAGE - 1)
+    )
+    for (const c of page) {
+      if (!chances.has(c.run_id)) chances.set(c.run_id, new Map())
+      chances.get(c.run_id)!.set(c.user_id, c)
+    }
+    if (page.length < PAGE) break
+  }
+  return { runs, chances }
+}
 
 // ─── Feed ────────────────────────────────────────────────────────────────────
 

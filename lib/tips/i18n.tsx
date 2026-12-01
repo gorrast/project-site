@@ -153,6 +153,13 @@ const dict = {
   medalCol: { sv: 'Medalj', en: 'Medal' },
   total: { sv: 'Totalt', en: 'Total' },
 
+  // analysis
+  winChance: { sv: 'Vinst', en: 'Win' },
+  chances: { sv: 'Vinstchans över tid', en: 'Win chance over time' },
+  chancesCaption: { sv: 'Andel av de simulerade fortsättningarna där spelaren vinner. Senast beräknat {date}, efter {played} matcher.', en: 'Share of simulated outcomes in which the player wins. Last calculated {date}, after {played} matches.' },
+  chancesPlayer: { sv: 'Framhävd spelare', en: 'Highlighted player' },
+  expected: { sv: '{name}: {win} vinst, {top3} topp tre, {points} p väntade', en: '{name}: {win} to win, {top3} for the top three, {points} p expected' },
+
   // social
   writePost: { sv: 'Skriv något', en: 'Write something' },
   post: { sv: 'Publicera', en: 'Post' },
@@ -195,8 +202,10 @@ export function useT() {
   const { lang, setLang } = useContext(LangContext)
   return useMemo(() => {
     const date = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    const day = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short' })
     const longDate = new Intl.DateTimeFormat(LOCALE[lang], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
     const points = new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 2 })
+    const percent = new Intl.NumberFormat(LOCALE[lang], { style: 'percent', maximumFractionDigits: 1 })
     return {
       lang,
       setLang,
@@ -206,8 +215,10 @@ export function useT() {
       pick: (text: Text) => text[lang],
       teamName: (team: { name_sv: string; name_en: string }) => (lang === 'sv' ? team.name_sv : team.name_en),
       date: (iso: string) => date.format(new Date(iso)),
+      day: (time: number) => day.format(time),
       longDate: (iso: string) => longDate.format(new Date(iso)),
       points: (n: number) => points.format(n),
+      percent: (share: number) => percent.format(share),
     }
   }, [lang, setLang])
 }
