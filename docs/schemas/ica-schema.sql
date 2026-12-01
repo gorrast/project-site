@@ -111,37 +111,30 @@ create index receipt_lines_unreviewed_idx
 
 -- ------------------------------------------------------------
 -- Row level security
--- Both roommates see all data, so the policies are open to any
--- authenticated user. RLS is still enabled: without it, the
--- anon key would expose every row publicly.
--- The importer uses the service_role key and bypasses RLS.
+-- RLS is on with no policies and no grants to anon/authenticated:
+-- only service_role (the FastAPI router and the importer) reads or
+-- writes these tables. Public sign-up for /tips means any visitor
+-- can become `authenticated`, so that role must see nothing here.
+-- Databases created before December 2026 also need
+-- ica-lockdown.sql, which removes the old open policies.
 -- ------------------------------------------------------------
 alter table ica.products      enable row level security;
 alter table ica.receipts      enable row level security;
 alter table ica.receipt_lines enable row level security;
 
-create policy authenticated_all on ica.products
-  for all to authenticated using (true) with check (true);
-create policy authenticated_all on ica.receipts
-  for all to authenticated using (true) with check (true);
-create policy authenticated_all on ica.receipt_lines
-  for all to authenticated using (true) with check (true);
-
 -- ------------------------------------------------------------
 -- Grants
--- Needed because this is not the public schema. The anon role
--- gets usage only, so unauthenticated requests are rejected by
--- the policies above rather than by a missing grant.
+-- Needed because this is not the public schema.
 -- ------------------------------------------------------------
-grant usage on schema ica to anon, authenticated, service_role;
+grant usage on schema ica to service_role;
 
 grant select, insert, update, delete
-  on all tables in schema ica to authenticated, service_role;
+  on all tables in schema ica to service_role;
 grant usage, select
-  on all sequences in schema ica to authenticated, service_role;
+  on all sequences in schema ica to service_role;
 
 alter default privileges in schema ica
-  grant select, insert, update, delete on tables to authenticated, service_role;
+  grant select, insert, update, delete on tables to service_role;
 
 -- ------------------------------------------------------------
 -- FINAL STEP, not SQL:
