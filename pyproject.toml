@@ -23,5 +23,11 @@ dev = [
     "tqdm>=4.70.1",
 ]
 
+# Tests (tests/): an embedded Postgres, so no Docker or Supabase CLI is needed.
+test = [
+    "pgserver>=0.1.4",
+    "psycopg[binary]>=3.2",
+]
+
 [tool.uv]
 link-mode = "copy"
