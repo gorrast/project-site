@@ -10,7 +10,7 @@ from scripts.tips.model import Model
 from scripts.tips.scoring import Scorer, ranks
 from scripts.tips.seed import seed
 from scripts.tips.sync_results import run as run_sync
-from tests.tips.harness import TipsTestCase
+from tests.tips.harness import ROOT, TipsTestCase
 from tests.tips.test_seed import TEST2023
 from tests.tips.test_sync import EVENTS
 
@@ -410,3 +410,20 @@ class SimulationTest(TipsTestCase):
             self.denied(lambda: client.table("odds_cache").select("*").execute())
             self.denied(lambda: client.table("simulation_results").update({"p_win": 1}).execute())
             self.denied(lambda: client.table("simulation_runs").delete().execute())
+
+    def test_the_cleanup_sql_in_the_setup_guide(self):
+        """docs/tips/SETUP.md, step 6, on a tournament with everything in it."""
+        self.play_until(NOW)
+        self.answer_everything()
+        self.run_simulation("refresh_and_simulate", fetch=lambda *a: [], iterations=50)
+        post = {"tournament_id": self.tid, "user_id": self.players[0], "body": "Hej"}
+        first = self.service.table("posts").insert(post).execute().data[0]
+        self.service.table("posts").insert({**post, "parent_id": first["id"]}).execute()
+        self.service.table("post_likes").insert({"post_id": first["id"], "user_id": self.players[1]}).execute()
+        self.service.table("tournament_history").insert(
+            {"tournament_id": self.tid, "user_id": self.players[0], "final_rank": 1, "final_points": 1}).execute()
+        guide = (ROOT / "docs" / "tips" / "SETUP.md").read_text()
+        self.pg.execute(guide.split("stays in the all-time table")[1].split("```sql")[1].split("```")[0])
+        tables = [r[0] for r in self.pg.execute("select relname from pg_class where relnamespace = 'tips'::regnamespace and relkind = 'r'").fetchall()]
+        left = {t for t in tables if self.pg.execute(f"select count(*) from tips.{t}").fetchone()[0]}
+        self.assertEqual(left, {"profiles", "teams"})  # shared between tournaments

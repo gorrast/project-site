@@ -57,7 +57,12 @@ Join with two accounts, predict, and let the hour pass (or set the deadline to `
 Afterwards remove it, or its result stays in the all-time table. This deletes all its picks and posts:
 
 ```sql
+begin;
+-- In this order: the foreign keys stop a tournament's teams and stages from going while picks point at them.
+delete from tips.tournament_participants where tournament_id = (select id from tips.tournaments where slug = 'test2023');
+delete from tips.matches where tournament_id = (select id from tips.tournaments where slug = 'test2023');
 delete from tips.tournaments where slug = 'test2023';
+commit;
 ```
 
 ## Running the tests
