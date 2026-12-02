@@ -66,6 +66,7 @@ Routes and tabs (1 to 5), Supabase Auth with email, display name, password and v
 | Supabase Auth email | Built-in: 2 per hour, team addresses only. With custom SMTP: 30 per hour by default, adjustable. |
 | GitHub Actions | Repo is public: free minutes, but scheduled workflows are disabled after 60 days without repository activity. Shortest interval 5 minutes. |
 | the-odds-api | Free: 500 credits per month. Cost = markets × regions per call. `/v4/sports` is free but needs a key. 25 bookmakers in `eu`. |
+| Gmail SMTP | Free account: about 500 recipients per day (third-party figure; Google publishes only its Workspace limits). Needs an app password, which needs 2-Step Verification. |
 | Resend | Free: 3,000 emails per month, 100 per day. |
 | ESPN (unofficial) | `site.api.espn.com/apis/site/v2/sports/soccer/fifa.wwc/scoreboard?dates=YYYYMMDD` returns Women's World Cup results with goal minutes. Checked against the 2023 final. No key, no guarantee. |
 
@@ -533,15 +534,14 @@ New tournaments are created by a seed script, not an admin form: `scripts/tips/s
 
 ### 8.1 Accounts and email
 
-Provider: **Resend** (free tier covers this many times over).
+Provider: **Gmail**, through a dev account that another project already uses (decided 2 December 2026, replacing Resend). It needs no DNS work, and the pool sends a few dozen mails in total. The cost is a gmail.com sender instead of `tips@wigh.nu`. Resend stays the fallback: switching only changes the SMTP fields, plus DNS records on `wigh.nu`.
 
-1. Resend: add the domain `wigh.nu`. Add the DNS records it shows: an MX and an SPF TXT on `send.wigh.nu`, a DKIM TXT on `resend._domainkey.wigh.nu`. These do not touch the root MX that the existing mailbox uses. Add a `_dmarc` TXT if none exists.
-2. Resend: create an API key limited to sending.
-3. Supabase → Authentication → SMTP: host `smtp.resend.com`, port 465, user `resend`, password = the API key, sender `tips@wigh.nu`.
-4. Supabase → Authentication → URL configuration: site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
-5. Turn on "Confirm email". Change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, with Swedish and English text in the same mail.
-6. Send test mails to a Gmail and a Hotmail address and check they are not in spam.
-7. Only now enable sign-ups, and only after the ICA fix in section 3.
+1. Gmail: turn on 2-Step Verification on the dev account and create an app password.
+2. Supabase → Authentication → SMTP: host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender = the same address, sender name `Tips`.
+3. Supabase → Authentication → URL configuration: site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
+4. Turn on "Confirm email". Change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, with Swedish and English text in the same mail.
+5. Send test mails to a Gmail and a Hotmail address and check they are not in spam.
+6. Only now enable sign-ups, and only after the ICA fix in section 3.
 
 ### 8.2 Results
 
@@ -654,7 +654,7 @@ Today is 15 November 2026.
 
 | Milestone | Target | Contents |
 |---|---|---|
-| **M0 Foundations** | 22 Nov 2026 | ICA policy fix and RLS audit. Resend and Supabase Auth setup. `tips-schema.sql` applied, `tips` exposed. Scoring and RLS test script passing. |
+| **M0 Foundations** | 22 Nov 2026 | ICA policy fix and RLS audit. Gmail SMTP and Supabase Auth setup. `tips-schema.sql` applied, `tips` exposed. Scoring and RLS test script passing. |
 | **M1 Accounts** | 6 Dec 2026 | Sign up, verify, sign in, reset, account page. `/tips` shell, tournament layout and tabs, join by code, language switch. |
 | **M2 Predictions** | 20 Dec 2026 | After the draw on 11 Dec: seed `wwc2027` with three placeholder teams. Predictions form, lock behaviour. Soft opening for you and a few testers. |
 | **M3 Tournament view** | 31 Jan 2027 | Admin panel with manual results, bonus answers, participants. Leaderboard, status (groups and bracket), viewing others' picks after lock. `/tips` career table. 2023 replay passes. |
@@ -673,7 +673,7 @@ Social sits last in Stage 1 because nothing depends on it; it can also land duri
 - Whether the-odds-api will offer a women's winner market in 2027 (needs a key to check).
 - Whether ESPN will carry the 2027 fixtures under the same `fifa.wwc` path, and when.
 - The current RLS state of the `public` BlueBayCup tables (no database access during planning).
-- Brevo's free limits (the page did not load); it is only the fallback SMTP provider.
+- Gmail's daily limit for free accounts; only third-party pages give a figure.
 
 ## 13. Where the implementation differs
 
@@ -713,5 +713,5 @@ Answered from section 12: the-odds-api lists match odds for the women's World Cu
 - [Vercel cron usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Vercel function limits](https://vercel.com/docs/functions/limitations)
 - [Supabase paused projects](https://supabase.com/docs/guides/platform/upgrading), [production checklist](https://supabase.com/docs/guides/deployment/going-into-prod), [auth rate limits](https://supabase.com/docs/guides/auth/rate-limits), [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [project pausing FAQ](https://supabase.com/kb/faqs/platform/free-project-pausing)
 - [GitHub: disabling and enabling workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
-- [Resend pricing](https://resend.com/pricing)
+- [Resend pricing](https://resend.com/pricing), [Gmail sending limits (Workspace)](https://support.google.com/a/answer/166852)
 - [2027 FIFA Women's World Cup](https://en.wikipedia.org/wiki/2027_FIFA_Women%27s_World_Cup), [qualification](https://en.wikipedia.org/wiki/2027_FIFA_Women%27s_World_Cup_qualification), [UEFA qualification](https://en.wikipedia.org/wiki/2027_FIFA_Women's_World_Cup_qualification_(UEFA)), [FIFA qualifiers page](https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027/qualifiers)

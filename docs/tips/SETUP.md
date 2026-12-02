@@ -17,8 +17,8 @@ In the Supabase SQL editor:
 
 ## 3. Email and sign-up
 
-1. **Resend:** add the domain `wigh.nu` and the DNS records it shows (MX and SPF on `send.wigh.nu`, DKIM on `resend._domainkey.wigh.nu`, `_dmarc` if there is none). They do not touch the mailbox's own MX. Create an API key limited to sending.
-2. **Supabase → Authentication → SMTP:** host `smtp.resend.com`, port 465, user `resend`, password = the API key, sender `tips@wigh.nu`.
+1. **Gmail (the dev account):** turn on 2-Step Verification, then create an app password under Google Account → Security → App passwords. The account is shared with another project, so both send against the same daily limit (about 500 recipients).
+2. **Supabase → Authentication → SMTP:** host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender email = the same Gmail address, sender name `Tips`.
 3. **Authentication → URL configuration:** site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
 4. **Authentication → Providers → Email:** turn on "Confirm email" and set the minimum password length to 8.
 5. **Authentication → Email templates:** replace the two templates with the ones at the end of this file.
