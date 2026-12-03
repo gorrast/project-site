@@ -15,17 +15,18 @@ function JoinCard({ onJoined }: { onJoined: () => void }) {
   const { tournament } = useTournament()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<'code' | 'other' | null>(null)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setFailed(false)
+    setFailed(null)
     try {
       await joinTournament(tournament.slug, code.trim())
       onJoined()
-    } catch {
-      setFailed(true)
+    } catch (error) {
+      // Only the function's own refusal means a bad code; anything else is a real fault.
+      setFailed(String((error as { message?: string })?.message).includes('invalid code') ? 'code' : 'other')
       setBusy(false)
     }
   }
@@ -34,7 +35,7 @@ function JoinCard({ onJoined }: { onJoined: () => void }) {
     <CenterCard title={t('joinTitle')} lead={t('joinLead', { name: tournament.name })}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label={t('joinCode')} value={code} onChange={e => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required />
-        {failed && <Notice kind="error">{t('errCode')}</Notice>}
+        {failed && <Notice kind="error">{t(failed === 'code' ? 'errCode' : 'errGeneric')}</Notice>}
         <Button type="submit" disabled={busy}>{busy ? t('working') : t('join')}</Button>
       </form>
     </CenterCard>
