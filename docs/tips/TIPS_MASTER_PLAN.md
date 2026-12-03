@@ -34,7 +34,7 @@ The work is split in two stages:
 2. **Doubling:** picks for quarter-final, semi-final, final, bronze winner and champion all score double. Only the first knockout round (and the round of 16 in 48-team formats) is single.
 3. **N** = everyone who has joined the tournament. Missing picks score 0. No-shows are removed by the admin.
 4. **Ties** share a rank (1, 1, 3), so two players can both get gold.
-5. **After the deadline** everyone's picks are readable by anyone, logged in or not. The public leaderboard needs them, and display names are public there anyway.
+5. **After the deadline** everyone's picks are readable by anyone, logged in or not. Names are not: profiles hold first name and surname and are readable by signed-in users only (changed 3 December 2026), so picks without names say little.
 6. **Money** (stake, 50/30/20 split) stays outside the site.
 7. **Goals** in bonus questions include extra time and exclude penalty shootouts, as in the spreadsheet.
 8. **Team-answer questions can have several correct answers** (two teams tied for most goals). All tied answers score full points.
@@ -334,7 +334,7 @@ RLS is enabled on every table in `tips`.
 |---|---|---|
 | `tournaments` | anyone, `status <> 'draft'` | service role |
 | `tournament_secrets` | nobody | service role |
-| `tournament_stages`, `teams`, `tournament_teams`, `matches`, `bonus_questions`, `tournament_history`, `tournament_participants`, `profiles` | anyone | service role, except: `profiles` owner may update `display_name`; `tournament_participants` owner may delete their own row before lock (leaving also deletes their picks) |
+| `tournament_stages`, `teams`, `tournament_teams`, `matches`, `bonus_questions`, `tournament_history`, `tournament_participants`; `profiles` (signed-in users only) | anyone | service role, except: `profiles` owner may insert their own row and update `first_name`, `last_name`; `tournament_participants` owner may delete their own row before lock (leaving also deletes their picks) |
 | `predictions_match`, `predictions_advancement`, `predictions_bonus` | own rows, or everyone once `tips.is_locked(tournament_id)` | owner only, only while not locked |
 | `posts`, `post_likes` | signed-in users | insert as yourself if you are a participant; delete your own |
 
@@ -485,7 +485,7 @@ Tolerances are seed data and can be tuned before predictions open.
 app/tips/layout.tsx                    data-project="tips" (new pop colour: add --a-tips to DESIGN.md first, then globals.css)
 app/tips/page.tsx                      career table + tournament list
 app/tips/login/page.tsx                sign in / sign up / forgot password
-app/tips/account/page.tsx              display name, new password
+app/tips/account/page.tsx              first name and surname, new password
 app/tips/auth/confirm/route.ts         email-confirm and recovery token exchange, then redirect
 app/tips/[slug]/layout.tsx             tournament header, tab links, "archived" banner
 app/tips/[slug]/page.tsx               redirect: predictions before the deadline, leaderboard after
@@ -524,7 +524,7 @@ Shortcuts taken on purpose: group standings use points, goal difference, goals s
 | `PUT /api/tips/admin/{slug}/bonus/{question_key}` | Correct answer, `active` |
 | `DELETE /api/tips/admin/{slug}/participants/{user_id}` | Remove a participant and their picks |
 | `POST /api/tips/admin/{slug}/archive` | Section 8.3 |
-| `GET /api/tips/{slug}/export.xlsx` | Public, on demand, built with the **anon** client so RLS decides what it may contain |
+| `GET /api/tips/{slug}/export.xlsx` | The admin (cookie), or a signed-in player sending their own access token, so RLS decides what it may contain. Not public: it holds names |
 | `GET /api/tips/keepalive` | One trivial select, called by Vercel cron |
 
 New tournaments are created by a seed script, not an admin form: `scripts/tips/seed.py <slug>` reads `scripts/tips/data/<slug>.json` (tournament, stages, teams, groups, matches with bracket sources, bonus questions) and upserts. It is safe to re-run, which is how placeholders and FIFA ranks get updated. It refuses a deadline later than the first kickoff.
@@ -560,7 +560,7 @@ Provider: **Gmail**, through a dev account that another project already uses (de
 1. Refuse if any match lacks a score or any active bonus question lacks an answer.
 2. Copy `rank` and `total` from `tips.leaderboard` into `tournament_history`.
 3. Set `status = 'archived'`, `archived_at = now()`. `is_locked` now holds permanently; all tabs keep working read-only and show an "archived" banner with the Excel download.
-4. By hand: download the export and commit it to `docs/tips/archive/<slug>.xlsx`. That file is the offline backup of the permanent data.
+4. By hand: download the export and keep it somewhere private (not this public repo: it holds real names). That file is the offline backup of the permanent data.
 
 Export workbook sheets: Standings, Match picks (players × matches), Stage picks, Bonus answers, Results. No social posts. Needs `openpyxl` added to `pyproject.toml`.
 
@@ -662,7 +662,7 @@ Today is 15 November 2026.
 | **M6 Freeze** | 10 Jun 2027 | Final FIFA ranks, deadline set to the first kickoff on 24 June, full dress rehearsal on the replay tournament. Only fixes after this. |
 | **S2-M1 Simulation** | June 2027, may slip into the tournament | Odds fetch and cache, model, simulator with parity gate, workflow. |
 | **S2-M2 Analysis UI** | after S2-M1 | Win % column, chart, "recalculate now". |
-| **Archive** | late July 2027 | Enter bonus answers, archive, commit the export. |
+| **Archive** | late July 2027 | Enter bonus answers, archive, store the export privately. |
 | **Later: admin auth** | after the archive | Admin logins move from `admin_credentials` to Supabase Auth accounts with a role per area in `app_metadata` (`tips_admin` here). Blue Bay Cup and Food Expenses move first (issue #20); the tips admin follows, then the table and `ADMIN_SESSION_SECRET` are dropped. |
 
 Social sits last in Stage 1 because nothing depends on it; it can also land during the tournament.
@@ -694,6 +694,7 @@ Fixes to the design:
 | 7 confirm link | A page with a button (`auth/confirm/page.tsx`) instead of a route handler that spends the token on GET | Hotmail opens links in mails before the reader does |
 | 9.2 `odds_cache` | Not publicly readable | It is the provider's raw data, and only the simulation needs it |
 | 9.3 odds | Events that had kicked off when the odds were fetched are ignored | Live odds already know the score |
+| 6.1 `profiles` | `first_name` and `last_name` instead of a unique display name; `display_name` ("first last") is set by a trigger; readable by signed-in users only, and the export needs a sign-in | Real names (3 December 2026). Two players may share a name |
 
 Choices the plan left open:
 
