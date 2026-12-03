@@ -24,7 +24,7 @@ export async function call<T = unknown>(path: string, method = 'GET', body?: unk
   })
   if (res.ok) return res.json()
   const data = await res.json().catch(() => null)
-  if (res.status === 401) throw new Error('The session has expired. Reload the page and sign in again.')
+  if (res.status === 401 || res.status === 403) throw new Error(data?.error ?? 'The session has expired. Reload the page and sign in again.')
   throw new Error(data?.error ?? (res.status === 422 ? 'The server rejected a value. Check what you entered.' : `The server answered ${res.status}.`))
 }
 

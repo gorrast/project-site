@@ -264,18 +264,6 @@ export const unlikePost = (id: number, userId: string) =>
 
 // ─── Profile ─────────────────────────────────────────────────────────────────
 
-/** The export needs the player's token, which a plain link cannot send. */
-export async function downloadExport(slug: string): Promise<void> {
-  const { data } = await createSupabaseBrowserClient().auth.getSession()
-  const response = await fetch(`/api/tips/${slug}/export.xlsx`, {
-    headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` },
-  })
-  if (!response.ok) throw new Error(`Export failed: ${response.status}`)
-  const url = URL.createObjectURL(await response.blob())
-  Object.assign(document.createElement('a'), { href: url, download: `${slug}.xlsx` }).click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
-
 export interface Names {
   first_name: string
   last_name: string
