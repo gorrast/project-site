@@ -36,7 +36,9 @@ function useReached() {
 
 export function StagePicks({ picks, points, onChange }: { picks: Picks; points?: Points; onChange?: (change: StageChange) => void }) {
   const { t, points: format } = useT()
-  const { stages, teams, teamById } = useTournament()
+  const { tournament, stages, teams, teamById } = useTournament()
+  // Mirrors tips.check_stage_pick: the first knockout stage takes at most this many teams per group.
+  const perGroup = tournament.advance_per_group + (tournament.best_thirds > 0 ? 1 : 0)
   const reached = useReached()
   const order = stages.map(s => s.stage)
   const name = (id: number) => { const team = teamById.get(id); return team ? team.name : '?' }
@@ -45,7 +47,9 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
   const chip = (stage: StageConfig, team: Team, dim: boolean) => {
     const chosen = picks.stages[stage.stage] ?? []
     const on = chosen.includes(team.id)
-    const full = chosen.length >= stage.slots
+    const groupFull = stage.stage === order[0] &&
+      chosen.filter(id => teamById.get(id)?.group_letter === team.group_letter).length >= perGroup
+    const full = chosen.length >= stage.slots || groupFull
     return (
       <button
         key={team.id}
@@ -86,7 +90,9 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
           {letters.map(letter => (
             <div key={letter} role="group" aria-label={t('group', { letter })} className="flex flex-col gap-2">
-              <span className="font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">{t('group', { letter })}</span>
+              <span className="font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">
+                {t('group', { letter })} · {chosen.filter(id => teamById.get(id)?.group_letter === letter).length}/{perGroup}
+              </span>
               <div className="flex flex-wrap gap-2">
                 {teams.filter(x => x.group_letter === letter).map(team => chip(stage, team, false))}
               </div>
