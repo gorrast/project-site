@@ -49,8 +49,7 @@ class TournamentPatch(BaseModel):
 
 class TeamPatch(BaseModel):
     code: Optional[str] = Field(None, pattern=r"^[A-Z0-9]{2,4}$")
-    name_sv: Optional[str] = Field(None, min_length=1, max_length=60)
-    name_en: Optional[str] = Field(None, min_length=1, max_length=60)
+    name: Optional[str] = Field(None, min_length=1, max_length=60)
     fifa_rank: Optional[int] = Field(None, ge=1, le=300)
 
 
@@ -375,7 +374,7 @@ def export(slug: str):
     standings = sorted(by_tournament(db, "leaderboard", tid, "user_id"), key=lambda r: (r["rank"], r["display_name"].lower()))
     entries = by_tournament(db, "tournament_teams", tid, "team_id", columns="team_id")
     ids = [e["team_id"] for e in entries]
-    teams = {t["id"]: t["name_sv"] for t in db.table("teams").select("id,name_sv").in_("id", ids).execute().data}
+    teams = {t["id"]: t["name"] for t in db.table("teams").select("id,name").in_("id", ids).execute().data}
     matches = by_tournament(db, "matches", tid, "match_no")
     stages = by_tournament(db, "tournament_stages", tid, "sort_order")
     questions = by_tournament(db, "bonus_questions", tid, "sort_order")

@@ -48,7 +48,7 @@ def load(db, tournament: dict) -> dict:
     names = {t["id"]: t for t in db.table("teams").select("*").in_("id", [t["team_id"] for t in teams]).execute().data}
     return {
         "tournament": tournament,
-        "teams": [{**t, "code": names[t["team_id"]]["code"], "name_en": names[t["team_id"]]["name_en"]} for t in teams],
+        "teams": [{**t, "code": names[t["team_id"]]["code"], "name": names[t["team_id"]]["name"]} for t in teams],
         "matches": table("matches", "match_no"),
         "stages": table("tournament_stages", "sort_order"),
         "bonus": table("bonus_questions", "sort_order"),
@@ -86,7 +86,7 @@ def devig(prices: list[float]) -> list[float]:
 
 def team_names(data: dict) -> dict[str, int]:
     """Odds API names. A team's external_refs.odds overrides its English name."""
-    return {(t["external_refs"].get("odds") or t["name_en"]).casefold(): t["team_id"] for t in data["teams"]}
+    return {(t["external_refs"].get("odds") or t["name"]).casefold(): t["team_id"] for t in data["teams"]}
 
 
 def match_odds(data: dict, payload: list[dict], fetched_at: datetime) -> dict[int, tuple[float, float, float]]:

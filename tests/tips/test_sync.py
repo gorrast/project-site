@@ -177,7 +177,7 @@ class ReplayTest(TipsTestCase):
     def test_full_tournament(self):
         lines = self.replay()
         self.check_final_state(lines)
-        self.assertIn("Sverige-USA 0-0 (5-4 pens), late: YES", lines)
+        self.assertIn("Sweden-United States 0-0 (5-4 pens), late: YES", lines)
         before = len(self.calls)
         self.assertEqual(run(self.service, datetime(2023, 9, 1, tzinfo=UTC), self.fetch_at(datetime(2023, 9, 1, tzinfo=UTC))), [])
         self.assertEqual(len(self.calls), before)  # nothing due, so ESPN is not called

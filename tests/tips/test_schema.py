@@ -21,9 +21,9 @@ class SchemaTestCase(TipsTestCase):
         teams = {}
         for code_, group in zip("ABCDEF", "XXXYYY"):
             team = self.pg.execute(
-                """insert into tips.teams (code, name_sv, name_en) values (%s, %s, %s)
+                """insert into tips.teams (code, name) values (%s, %s)
                    on conflict (code) do update set code = excluded.code returning id""",
-                (code_, code_, code_),
+                (code_, code_),
             ).fetchone()[0]
             self.pg.execute(
                 "insert into tips.tournament_teams (tournament_id, team_id, group_letter) values (%s, %s, %s)",
@@ -388,7 +388,7 @@ class AccessTest(SchemaTestCase):
                 self.pg.execute(f"update tips.matches set {values} where id = %s", (ko,))
 
     def test_swapping_a_placeholder_keeps_the_picks(self):
-        real = self.pg.execute("insert into tips.teams (code, name_sv, name_en) values ('SWE', 'Sverige', 'Sweden') returning id").fetchone()[0]
+        real = self.pg.execute("insert into tips.teams (code, name) values ('SWE', 'Sweden') returning id").fetchone()[0]
         self.bob.table("predictions_advancement").insert(self.rows("predictions_advancement", self.b)).execute()
         self.pg.execute("update tips.tournament_teams set team_id = %s where team_id = %s", (real, self.t["A"]))
         self.assertEqual(self.bob.table("predictions_advancement").select("*").execute().data[0]["team_id"], real)

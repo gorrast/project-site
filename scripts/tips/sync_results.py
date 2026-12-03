@@ -170,7 +170,7 @@ def sync_tournament(db, tournament: dict, now: datetime, fetch, record) -> None:
                 if query.execute().data:
                     match.update(patch)
                     if "home_score" in patch:
-                        record(describe(match, {t["id"]: t["name_sv"] for t in teams.values()}))
+                        record(describe(match, {t["id"]: t["name"] for t in teams.values()}))
         for target, side, team_id in advancing_teams(matches):
             db.table("matches").update({f"{side}_team_id": team_id}).eq("id", target["id"]).execute()
             target[f"{side}_team_id"] = team_id

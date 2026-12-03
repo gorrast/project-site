@@ -77,7 +77,7 @@ class SeedTest(TipsTestCase):
         data = copy.deepcopy(WWC2027)
         for team in data["teams"]:
             if team["code"] == "B2":
-                team.update(code="SWE", name_sv="Sverige", name_en="Sweden", replaces="B2", fifa_rank=3)
+                team.update(code="SWE", name="Sweden", replaces="B2", fifa_rank=3)
         for match in data["matches"]:
             for side in ("home", "away"):
                 if match.get(side) == "B2":

@@ -60,7 +60,7 @@ def swap_placeholders(db, tournament_id: int, teams: list[dict]) -> None:
             ).execute()
             db.table("teams").delete().eq("id", ids[old]).execute()
         else:
-            names = {"code": team["code"], "name_sv": team["name_sv"], "name_en": team["name_en"]}
+            names = {"code": team["code"], "name": team["name"]}
             db.table("teams").update(names).eq("id", ids[old]).execute()
 
 
@@ -90,7 +90,7 @@ def seed(db, data: dict, now: datetime | None = None) -> tuple[int, str | None]:
         [{"tournament_id": tid, **s} for s in data["stages"]], on_conflict="tournament_id,stage"
     ).execute()
     db.table("teams").upsert(
-        [{k: t[k] for k in ("code", "name_sv", "name_en")} for t in data["teams"]], on_conflict="code"
+        [{k: t[k] for k in ("code", "name")} for t in data["teams"]], on_conflict="code"
     ).execute()
     codes = [t["code"] for t in data["teams"]]
     ids = {t["code"]: t["id"] for t in db.table("teams").select("id,code").in_("code", codes).execute().data}

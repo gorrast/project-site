@@ -151,7 +151,7 @@ class TournamentTest(ApiTestCase):
         self.assertEqual([(p["display_name"], p["picks"]) for p in data["participants"]], [("Ann", 4), ("bob", 0)])
         self.assertEqual(data["picksTotal"], 48 + 32 + 6)
         self.assertEqual((data["joinCode"], data["locked"], len(data["teams"]), len(data["matches"])), (self.code, True, 32, 64))
-        self.assertEqual(data["teams"][0]["name_sv"], "Norge")
+        self.assertEqual(data["teams"][0]["name"], "Norway")
         self.assertNotIn("id", data["teams"][0])
         self.assertNotIn("pick", {k for p in data["participants"] for k in p})
 
@@ -182,7 +182,7 @@ class TournamentTest(ApiTestCase):
     def test_teams(self):
         swe = self.team("SWE")
         self.refused(self.http.patch(self.url(f"/teams/{swe}"), json={"fifa_rank": 1}), 409)
-        self.ok(self.http.patch(self.url(f"/teams/{swe}"), json={"fifa_rank": 3, "name_en": "Sverige!"}))  # rank unchanged
+        self.ok(self.http.patch(self.url(f"/teams/{swe}"), json={"fifa_rank": 3, "name": "Sweden!"}))  # rank unchanged
         self.refused(self.http.patch(self.url(f"/teams/{swe}"), json={"code": "NOR"}), 409)
         self.refused(self.http.patch(self.url("/teams/99999"), json={"code": "XX"}), 404)
         self.deadline("test2023", "1 hour")
@@ -267,10 +267,10 @@ class PublicTest(ApiTestCase):
         name = book["Standings"]["A2"]
         self.assertEqual((name.data_type, name.value), ("s", '=HYPERLINK("https://example.com")'))
         rows = {ws.title: list(ws.values) for ws in book}
-        self.assertEqual(rows["Match picks"][0][1], "Nya Zeeland - Norge")
+        self.assertEqual(rows["Match picks"][0][1], "New Zealand - Norway")
         self.assertEqual(rows["Match picks"][1][1], "2")
         stage = dict(zip(rows["Stage picks"][0], rows["Stage picks"][1]))
-        self.assertEqual(stage["final"], "Spanien, Sverige")
+        self.assertEqual(stage["final"], "Spain, Sweden")
         bonus = dict(zip(rows["Bonus answers"][0], rows["Bonus answers"][1]))
         self.assertEqual((bonus["sweden_goals"], bonus["top_scoring_team"], bonus["top_scorer_goals"]), (0, "Japan", None))
         self.assertEqual((len(rows["Results"]), rows["Results"][49][3]), (65, "1A"))

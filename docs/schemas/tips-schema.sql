@@ -77,8 +77,7 @@ create table tips.tournament_history (
 create table tips.teams (
   id      bigint generated always as identity primary key,
   code    text not null unique,     -- FIFA code, or a placeholder code such as 'IC1'
-  name_sv text not null,
-  name_en text not null
+  name    text not null
 );
 
 -- References to this table cascade on update, so a placeholder can be swapped for
