@@ -664,7 +664,7 @@ Today is 15 November 2026.
 | **S2-M1 Simulation** | June 2027, may slip into the tournament | Odds fetch and cache, model, simulator with parity gate, workflow. |
 | **S2-M2 Analysis UI** | after S2-M1 | Win % column, chart, "recalculate now". |
 | **Archive** | late July 2027 | Enter bonus answers, archive, commit the export. |
-| **Later: admin auth** | after the archive | Admin logins move from `admin_credentials` to Supabase Auth accounts with a role per area in `app_metadata` (`tips_admin` here). Blue Bay Cup and Food Expenses move first (ticket `.scratch/admin-auth/issues/01-admin-logins-on-supabase-auth.md`); the tips admin follows, then the table and `ADMIN_SESSION_SECRET` are dropped. |
+| **Later: admin auth** | after the archive | Admin logins move from `admin_credentials` to Supabase Auth accounts with a role per area in `app_metadata` (`tips_admin` here). Blue Bay Cup and Food Expenses move first (issue #20); the tips admin follows, then the table and `ADMIN_SESSION_SECRET` are dropped. |
 
 Social sits last in Stage 1 because nothing depends on it; it can also land during the tournament.
 
