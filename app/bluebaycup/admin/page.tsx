@@ -87,6 +87,7 @@ function SeasonsTab() {
   const [players, setPlayers] = useState<Player[]>([])
   const [seasons, setSeasons] = useState<SeasonRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   // Inline edit state
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -130,6 +131,9 @@ function SeasonsTab() {
     ])
     if (pr.ok) setPlayers((await pr.json()).players ?? [])
     if (sr.ok) setSeasons((await sr.json()).seasons ?? [])
+    // A failed load used to look like an empty league.
+    const failed = [pr, sr].find(r => !r.ok)
+    setLoadError(failed ? `Couldn't load (${failed.status}): ${(await failed.json().catch(() => null))?.error ?? 'no details'}` : '')
     setLoading(false)
   }, [])
 
@@ -611,7 +615,9 @@ function SeasonsTab() {
         </Button>
       </div>
 
-      {seasons.length === 0 ? (
+      {loadError ? (
+        <StatusMsg msg={loadError} type="error" />
+      ) : seasons.length === 0 ? (
         <p className="text-sm text-ink-3">No seasons yet.</p>
       ) : (
         <Table>
