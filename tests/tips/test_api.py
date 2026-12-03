@@ -27,6 +27,10 @@ class ApiTestCase(TipsTestCase):
             p = patch(target, lambda role=role: Client(self.uri, role))
             p.start()
             self.addCleanup(p.stop)
+        # In these tests the access token is simply the user id.
+        p = patch("api.tips.user_client", lambda token, schema: Client(self.uri, "authenticated", token).schema(schema))
+        p.start()
+        self.addCleanup(p.stop)
         self.pg.execute("insert into admin_credentials values ('hugo', %s, 'salt')", (hashlib.sha256(b"saltpw").hexdigest(),))
         # https, or the Secure cookie is never sent back
         self.http = TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
@@ -148,7 +152,7 @@ class TournamentTest(ApiTestCase):
             self.service.table("predictions_bonus").insert({"tournament_id": self.tid, "user_id": ann, "question_key": key, "answer_number": 7}).execute()
         self.ok(self.http.put(self.url("/bonus/sweden_goals"), json={"active": False}))
         data = self.ok(self.http.get(self.url()))
-        self.assertEqual([(p["display_name"], p["picks"]) for p in data["participants"]], [("Ann", 4), ("bob", 0)])
+        self.assertEqual([(p["display_name"], p["picks"]) for p in data["participants"]], [("Ann T", 4), ("bob T", 0)])
         self.assertEqual(data["picksTotal"], 48 + 32 + 6)
         self.assertEqual((data["joinCode"], data["locked"], len(data["teams"]), len(data["matches"])), (self.code, True, 32, 64))
         self.assertEqual(data["teams"][0]["name"], "Norway")
@@ -246,7 +250,8 @@ class TournamentTest(ApiTestCase):
 
 class PublicTest(ApiTestCase):
     def sheets(self):
-        response = self.http.get("/api/tips/test2023/export.xlsx")
+        viewer = self.user("Viewer")
+        response = self.http.get("/api/tips/test2023/export.xlsx", headers={"Authorization": f"Bearer {viewer}"})
         self.assertEqual(response.status_code, 200)
         return load_workbook(io.BytesIO(response.content))
 
@@ -265,7 +270,7 @@ class PublicTest(ApiTestCase):
         book = self.sheets()
         self.assertEqual(book.sheetnames, ["Standings", "Match picks", "Stage picks", "Bonus answers", "Results"])
         name = book["Standings"]["A2"]
-        self.assertEqual((name.data_type, name.value), ("s", '=HYPERLINK("https://example.com")'))
+        self.assertEqual((name.data_type, name.value), ("s", '=HYPERLINK("https://example.com") T'))
         rows = {ws.title: list(ws.values) for ws in book}
         self.assertEqual(rows["Match picks"][0][1], "New Zealand - Norway")
         self.assertEqual(rows["Match picks"][1][1], "2")
@@ -280,9 +285,22 @@ class PublicTest(ApiTestCase):
         self.service.table("predictions_match").insert({"tournament_id": self.tid, "user_id": ann, "match_id": self.match(1)["id"], "pick": "2"}).execute()
         self.deadline("test2023", "1 hour")
         picks = list(self.sheets()["Match picks"].values)[1]
-        self.assertEqual(set(picks), {"Ann", None})
+        self.assertEqual(set(picks), {"Ann T", None})
+
+    def test_export_needs_a_signed_in_player_or_the_admin(self):
+        self.player("Ann")
+        self.refused(self.http.get("/api/tips/test2023/export.xlsx"), 401)
+        self.login()
+        names = [r[0] for r in list(load_workbook(io.BytesIO(self.ok_bytes("/api/tips/test2023/export.xlsx")))["Standings"].values)[1:]]
+        self.assertEqual(names, ["Ann T"])
+
+    def ok_bytes(self, url):
+        response = self.http.get(url)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.content
 
     def test_export_of_drafts_and_unknown_tournaments(self):
-        self.refused(self.http.get("/api/tips/nope/export.xlsx"), 404)
+        auth = {"Authorization": f"Bearer {self.user('Viewer')}"}
+        self.refused(self.http.get("/api/tips/nope/export.xlsx", headers=auth), 404)
         self.pg.execute("update tips.tournaments set status = 'draft'")
-        self.refused(self.http.get("/api/tips/test2023/export.xlsx"), 404)
+        self.refused(self.http.get("/api/tips/test2023/export.xlsx", headers=auth), 404)

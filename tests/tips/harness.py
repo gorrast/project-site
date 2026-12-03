@@ -209,11 +209,12 @@ class TipsTestCase(unittest.TestCase):
         self.anon = Client(self.uri, "anon").schema("tips")
 
     def user(self, name: str) -> str:
-        """Signs up, going through the profile trigger. Returns the user id."""
+        """Signs up, going through the profile trigger. Returns the user id. A one-word name gets the
+        surname "T", so it shows as "Ann T"."""
         uid = str(uuid.uuid4())
-        self.pg.execute(
-            "insert into auth.users (id, raw_user_meta_data) values (%s, %s)", (uid, json.dumps({"display_name": name}))
-        )
+        first, _, last = name.partition(" ")
+        meta = json.dumps({"first_name": first, "last_name": last or "T"})
+        self.pg.execute("insert into auth.users (id, raw_user_meta_data) values (%s, %s)", (uid, meta))
         return uid
 
     def as_user(self, uid: str) -> Client:

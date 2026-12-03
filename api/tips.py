@@ -2,7 +2,7 @@
 
 Players read and write straight from the browser to Supabase, so RLS is what protects their picks.
 Everything here that uses admin_client() bypasses RLS and sits behind the admin cookie. The export
-is public and therefore built with the anon client: RLS decides what it may contain.
+is for the admin, or for a signed-in player acting with their own token so RLS decides what it holds.
 """
 
 import io
@@ -12,13 +12,13 @@ from typing import Literal, Optional
 from uuid import UUID
 
 import requests
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from postgrest.exceptions import APIError
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .admin_auth import LoginBody, authenticate_admin, require_admin_cookie, set_admin_cookie
-from .clients import admin_client, anon_client, fetch_all
+from .admin_auth import LoginBody, authenticate_admin, require_admin_cookie, set_admin_cookie, verify_session_token
+from .clients import admin_client, anon_client, fetch_all, user_client
 from .tips_rules import advancing_teams, winner_side
 
 router = APIRouter(prefix="/api/tips")
@@ -365,10 +365,17 @@ def keepalive():
 
 
 @router.get("/{slug}/export.xlsx")
-def export(slug: str):
+def export(slug: str, request: Request):
     from openpyxl import Workbook  # only this route needs it
 
-    db = anon_client().schema("tips")
+    # Names are for signed-in users only, so the anon client would get no standings.
+    bearer = request.headers.get("authorization", "")
+    if verify_session_token(request.cookies.get(TIPS_ADMIN_COOKIE, "")):
+        db = admin_client().schema("tips")
+    elif bearer.startswith("Bearer "):
+        db = user_client(bearer.removeprefix("Bearer "), "tips")
+    else:
+        raise HTTPException(401, "Sign in to download")
     tournament = get_tournament(db, slug)
     tid = tournament["id"]
     standings = sorted(by_tournament(db, "leaderboard", tid, "user_id"), key=lambda r: (r["rank"], r["display_name"].lower()))

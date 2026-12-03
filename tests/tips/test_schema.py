@@ -1,6 +1,7 @@
 """Scoring views against hand-calculated numbers, and RLS as each kind of caller."""
 
 import threading
+import uuid
 
 from tests.tips.harness import TipsTestCase
 
@@ -65,8 +66,8 @@ class SchemaTestCase(TipsTestCase):
         self.service.table("predictions_bonus").insert({"tournament_id": tid, "user_id": uid, "question_key": key, **answer}).execute()
 
     def board(self, tid):
-        rows = self.anon.table("leaderboard").select("*").eq("tournament_id", tid).execute().data
-        return {r["display_name"]: r for r in rows}
+        rows = self.as_user(str(uuid.uuid4())).table("leaderboard").select("*").eq("tournament_id", tid).execute().data
+        return {r["display_name"].removesuffix(" T"): r for r in rows}
 
 
 class ScoringTest(SchemaTestCase):
@@ -195,7 +196,7 @@ class ScoringTest(SchemaTestCase):
                 self.service.table("tournament_history").insert(
                     {"tournament_id": tid, "user_id": p, "final_rank": rank, "final_points": 1}
                 ).execute()
-        rows = {r["display_name"]: r for r in self.anon.table("career").select("*").execute().data}
+        rows = {r["display_name"].removesuffix(" T"): r for r in self.as_user(ann).table("career").select("*").execute().data}
         pick = lambda r: [r[c] for c in ("appearances", "gold", "silver", "bronze", "best_finish")]
         self.assertEqual(pick(rows["Ann"]), [3, 2, 0, 0, 1])
         self.assertEqual(pick(rows["Bob"]), [3, 1, 1, 1, 1])
@@ -299,9 +300,11 @@ class AccessTest(SchemaTestCase):
             self.denied(lambda: who.table("tournament_secrets").select("*").execute())
 
     def test_public_reads(self):
-        for table in ("leaderboard", "matches", "tournament_teams", "teams", "tournament_stages", "bonus_questions", "profiles", "career"):
+        for table in ("matches", "tournament_teams", "teams", "tournament_stages", "bonus_questions"):
             self.anon.table(table).select("*").execute()
-        self.assertEqual(len(self.anon.table("leaderboard").select("*").execute().data), 2)
+        for table in ("leaderboard", "profiles", "career"):  # these carry names
+            self.denied(lambda: self.anon.table(table).select("*").execute())
+        self.assertEqual(len(self.ann.table("leaderboard").select("*").execute().data), 2)
         self.pg.execute("update tips.tournaments set status = 'draft'")
         self.assertEqual(self.anon.table("tournaments").select("*").execute().data, [])
 
@@ -325,27 +328,36 @@ class AccessTest(SchemaTestCase):
             "select relname from pg_class where relnamespace = 'tips'::regnamespace and relkind = 'r' and not relrowsecurity").fetchall(), [])
 
     def test_profiles(self):
-        self.ann.table("profiles").update({"display_name": "Anna"}).eq("user_id", self.a).execute()
-        self.assertEqual(self.ann.table("profiles").update({"display_name": "Hacked"}).eq("user_id", self.b).execute().data, [])
-        for bad in ("bob", " ", "x"):  # taken (case-insensitive), blank, too short
-            self.denied(lambda: self.ann.table("profiles").update({"display_name": bad}).eq("user_id", self.a).execute())
+        self.ann.table("profiles").update({"first_name": "Anna"}).eq("user_id", self.a).execute()
+        self.assertEqual(self.ann.table("profiles").select("display_name").eq("user_id", self.a).execute().data, [{"display_name": "Anna T"}])
+        self.assertEqual(self.ann.table("profiles").update({"first_name": "Hacked"}).eq("user_id", self.b).execute().data, [])
+        for bad in ({"first_name": ""}, {"last_name": " "}, {"first_name": " Ann"}, {"last_name": "x" * 41}):
+            self.denied(lambda: self.ann.table("profiles").update(bad).eq("user_id", self.a).execute())
+        self.denied(lambda: self.ann.table("profiles").update({"display_name": "Someone Else"}).eq("user_id", self.a).execute())
         self.denied(lambda: self.ann.table("profiles").update({"user_id": self.user("X1")}).eq("user_id", self.a).execute())
+        self.ann.table("profiles").update({"first_name": "Bob"}).eq("user_id", self.a).execute()  # names may repeat
 
-    def test_sign_up_without_a_display_name_creates_no_profile(self):
+    def test_names_are_for_signed_in_users_only(self):
+        self.denied(lambda: self.anon.table("profiles").select("*").execute())
+        self.assertEqual(len(self.ann.table("profiles").select("*").execute().data), 2)
+
+    def test_sign_up_without_names_creates_no_profile(self):
         self.pg.execute("insert into auth.users default values")
-        self.assertEqual(len(self.anon.table("profiles").select("*").execute().data), 2)
+        self.pg.execute("""insert into auth.users (raw_user_meta_data) values ('{"first_name": "Only"}')""")
+        self.assertEqual(len(self.ann.table("profiles").select("*").execute().data), 2)
 
     def test_account_without_a_profile_creates_its_own(self):
         new = str(self.pg.execute("insert into auth.users default values returning id").fetchone()[0])
         other = str(self.pg.execute("insert into auth.users default values returning id").fetchone()[0])
         client = self.as_user(new)
-        self.denied(lambda: client.table("profiles").insert({"user_id": other, "display_name": "Someone"}).execute())
-        self.denied(lambda: self.anon.table("profiles").insert({"user_id": other, "display_name": "Someone"}).execute())
-        for bad in ("ann", "x"):  # taken (case-insensitive), too short
-            self.denied(lambda: client.table("profiles").insert({"user_id": new, "display_name": bad}).execute())
-        client.table("profiles").insert({"user_id": new, "display_name": "Newbie"}).execute()
-        self.denied(lambda: client.table("profiles").insert({"user_id": new, "display_name": "Again"}).execute())
-        self.denied(lambda: self.ann.table("profiles").insert({"user_id": self.a, "display_name": "Second"}).execute())
+        row = lambda uid, **names: {"user_id": uid, "first_name": "New", "last_name": "Player"} | names
+        self.denied(lambda: client.table("profiles").insert(row(other)).execute())
+        self.denied(lambda: self.anon.table("profiles").insert(row(other)).execute())
+        self.denied(lambda: client.table("profiles").insert(row(new, first_name="")).execute())
+        self.denied(lambda: client.table("profiles").insert(row(new) | {"display_name": "Fake Name"}).execute())
+        client.table("profiles").insert(row(new, first_name="Ann", last_name="T")).execute()  # same name as Ann is fine
+        self.denied(lambda: client.table("profiles").insert(row(new)).execute())
+        self.denied(lambda: self.ann.table("profiles").insert(row(self.a)).execute())
 
     def test_stage_pick_limits(self):
         insert = lambda stage, team: self.ann.table("predictions_advancement").insert(

@@ -15,12 +15,14 @@ create schema tips;
 -- Tables
 -- ------------------------------------------------------------
 
+-- Real names, so readable by signed-in users only. Two players may share a name.
 create table tips.profiles (
   user_id      uuid primary key references auth.users on delete cascade,
-  display_name text not null check (char_length(btrim(display_name)) between 2 and 40),
+  first_name   text not null check (first_name = btrim(first_name) and char_length(first_name) between 1 and 40),
+  last_name    text not null check (last_name = btrim(last_name) and char_length(last_name) between 1 and 40),
+  display_name text not null,  -- "first last", kept by tips.set_display_name; what every list shows
   created_at   timestamptz not null default now()
 );
-create unique index profiles_display_name_key on tips.profiles (lower(display_name));
 
 create table tips.tournaments (
   id                    bigint generated always as identity primary key,
@@ -211,13 +213,23 @@ language sql stable set search_path = '' as $$
   select id from tips.tournaments where tips.is_locked(id)
 $$;
 
--- Profile row from sign-up metadata. Guarded so other features can use Auth in this project.
+create function tips.set_display_name() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.display_name := new.first_name || ' ' || new.last_name;
+  return new;
+end $$;
+create trigger set_display_name before insert or update on tips.profiles
+  for each row execute function tips.set_display_name();
+
+-- Profile row from sign-up metadata. Guarded so other features can use Auth in this project;
+-- their accounts create a profile on their first visit to /tips instead.
 create function tips.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if new.raw_user_meta_data ? 'display_name' then
-    insert into tips.profiles (user_id, display_name)
-    values (new.id, btrim(new.raw_user_meta_data->>'display_name'));
+  if new.raw_user_meta_data ? 'first_name' and new.raw_user_meta_data ? 'last_name' then
+    insert into tips.profiles (user_id, first_name, last_name)
+    values (new.id, btrim(new.raw_user_meta_data->>'first_name'), btrim(new.raw_user_meta_data->>'last_name'));
   end if;
   return new;
 end $$;
@@ -391,7 +403,7 @@ alter table tips.post_likes              enable row level security;
 
 create policy read_published on tips.tournaments for select to anon, authenticated using (status <> 'draft');
 
-create policy read_all on tips.profiles                for select to anon, authenticated using (true);
+create policy read_signed_in on tips.profiles          for select to authenticated using (true);
 create policy read_all on tips.tournament_stages       for select to anon, authenticated using (true);
 create policy read_all on tips.tournament_participants for select to anon, authenticated using (true);
 create policy read_all on tips.tournament_history      for select to anon, authenticated using (true);
@@ -457,8 +469,9 @@ grant insert, update, delete on tips.predictions_match, tips.predictions_advance
 grant insert (tournament_id, user_id, parent_id, body), delete on tips.posts to authenticated;
 grant insert, delete on tips.post_likes to authenticated;
 grant delete on tips.tournament_participants to authenticated;
-grant insert (user_id, display_name) on tips.profiles to authenticated;
-grant update (display_name) on tips.profiles to authenticated;
+revoke select on tips.profiles from anon;
+grant insert (user_id, first_name, last_name) on tips.profiles to authenticated;
+grant update (first_name, last_name) on tips.profiles to authenticated;
 grant all on all tables in schema tips to service_role;
 
 commit;
