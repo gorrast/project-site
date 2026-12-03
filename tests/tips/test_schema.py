@@ -277,6 +277,16 @@ class AccessTest(SchemaTestCase):
         for kind in self.KINDS:
             self.denied(lambda: self.as_user(outsider).table(kind).insert(self.rows(kind, outsider)).execute())
 
+    def test_pick_counts_without_the_picks(self):
+        counts = lambda who: {r["user_id"]: r["picks"] for r in who.run("select json_agg(c) from tips.pick_counts(%s) c", (self.tid,))}
+        for kind in self.KINDS:
+            self.bob.table(kind).insert(self.rows(kind, self.b)).execute()
+        self.assertEqual(counts(self.ann), {self.a: 0, self.b: 3})
+        self.assertEqual(self.ann.table("predictions_match").select("*").execute().data, [])  # still secret
+        self.pg.execute("update tips.bonus_questions set active = false")
+        self.assertEqual(counts(self.ann), {self.a: 0, self.b: 2})
+        self.denied(lambda: counts(self.anon))
+
     def test_joining(self):
         new = self.user("New")
         client = self.as_user(new)
