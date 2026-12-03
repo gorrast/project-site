@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { authErrorKey, safeNext } from '@/lib/tips/auth'
-import { useT, type TextKey } from '@/lib/tips/i18n'
+import { useT, type TextKey } from '@/lib/tips/text'
 import { isNameTaken } from '@/lib/tips/queries'
 import { CenterCard, Field, Notice } from './ui'
 

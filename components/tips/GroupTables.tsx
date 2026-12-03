@@ -1,7 +1,7 @@
 'use client'
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import { groupStandings } from '@/lib/tips/standings'
 import { cn } from '@/lib/utils'
 import { useTournament } from './TournamentShell'
@@ -9,10 +9,10 @@ import { useTournament } from './TournamentShell'
 const NUM = 'px-2 text-right font-mono text-[13px] tabular-nums'
 
 export function GroupTables() {
-  const { t, teamName, date } = useT()
+  const { t, date } = useT()
   const { tournament, teams, teamById, matches } = useTournament()
   const letters = [...new Set(teams.map(x => x.group_letter))].sort()
-  const name = (id: number | null) => { const team = id === null ? undefined : teamById.get(id); return team ? teamName(team) : t('toBeDecided') }
+  const name = (id: number | null) => { const team = id === null ? undefined : teamById.get(id); return team ? team.name : t('toBeDecided') }
 
   return (
     <>

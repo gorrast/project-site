@@ -1,6 +1,6 @@
 'use client'
 
-import { useT, type TextKey } from '@/lib/tips/i18n'
+import { useT, type TextKey } from '@/lib/tips/text'
 import type { Match } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { useTournament } from './TournamentShell'
@@ -25,7 +25,7 @@ function columns(matches: Match[]): Match[][] {
 }
 
 export function Bracket() {
-  const { t, teamName, date } = useT()
+  const { t, date } = useT()
   const { matches, teamById } = useTournament()
 
   const source = (s: string | null) => {
@@ -49,7 +49,7 @@ export function Bracket() {
       return (
         <div className="flex items-baseline justify-between gap-3">
           <span className={cn('min-w-0 truncate text-sm', !team ? 'text-ink-3' : won ? 'font-medium text-ink' : 'text-ink-2')}>
-            {team ? teamName(team) : source(m[`${which}_source`])}
+            {team ? team.name : source(m[`${which}_source`])}
           </span>
           <span className={cn('font-mono text-[13px] whitespace-nowrap tabular-nums', won ? 'text-ink' : 'text-ink-3')}>
             {score ?? ''}{pens !== null && ` (${pens})`}

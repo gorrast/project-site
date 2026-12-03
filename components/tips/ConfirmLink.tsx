@@ -6,7 +6,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import Link from 'next/link'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { authErrorKey } from '@/lib/tips/auth'
-import { useT, type TextKey } from '@/lib/tips/i18n'
+import { useT, type TextKey } from '@/lib/tips/text'
 import { CenterCard, Notice } from './ui'
 
 /** Target of the links in the confirm and recovery emails. The token is spent on a button press, not on

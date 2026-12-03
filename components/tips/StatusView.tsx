@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import { Bracket } from './Bracket'
 import { GroupTables } from './GroupTables'
 import { useTournament } from './TournamentShell'

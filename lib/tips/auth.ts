@@ -1,5 +1,5 @@
 import type { AuthError } from '@supabase/supabase-js'
-import type { TextKey } from './i18n'
+import type { TextKey } from './text'
 
 /** Only paths inside /tips, so a crafted ?next= cannot send anyone to another site. */
 export function safeNext(next: string | null): string {

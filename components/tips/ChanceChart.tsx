@@ -6,7 +6,7 @@ import { useReducedMotion } from 'motion/react'
 import { SectionHeading } from '@/components/SectionHeading'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import type { AnalysisData } from '@/lib/tips/queries'
 import type { LeaderboardRow } from '@/lib/tips/types'
 

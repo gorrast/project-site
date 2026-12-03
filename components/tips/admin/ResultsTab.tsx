@@ -11,7 +11,7 @@ import { useAction } from './useAction'
 
 const text = (n: number | null) => (n === null ? '' : String(n))
 const number = (s: string) => (s.trim() === '' ? null : Number(s))
-const when = new Intl.DateTimeFormat('sv-SE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const when = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 function MatchRow({ match, data, reload }: { match: Match } & Omit<AdminTabProps, 'slug'>) {
   const [form, setForm] = useState({
@@ -23,7 +23,7 @@ function MatchRow({ match, data, reload }: { match: Match } & Omit<AdminTabProps
   const { busy, run, note } = useAction()
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
   const knockout = match.stage !== 'group'
-  const teamName = (id: number | null, source: string | null) => data.teams.find(t => t.team_id === id)?.name_sv ?? source ?? '?'
+  const teamName = (id: number | null, source: string | null) => data.teams.find(t => t.team_id === id)?.name ?? source ?? '?'
 
   const save = () =>
     run(async () => {
@@ -59,7 +59,7 @@ function MatchRow({ match, data, reload }: { match: Match } & Omit<AdminTabProps
         {knockout ? (
           <NativeSelect aria-label={`${label} team, match ${match.match_no}`} className="w-48" value={form[`${which}Team`]} onChange={e => set({ [`${which}Team`]: e.target.value })}>
             <option value="">{match[`${which}_source`] ?? '?'}</option>
-            {[...data.teams].sort((a, b) => a.name_sv.localeCompare(b.name_sv, 'sv')).map(t => <option key={t.team_id} value={t.team_id}>{t.name_sv}</option>)}
+            {[...data.teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => <option key={t.team_id} value={t.team_id}>{t.name}</option>)}
           </NativeSelect>
         ) : (
           <span className="w-48 truncate text-sm">{teamName(match[`${which}_team_id`], match[`${which}_source`])}</span>

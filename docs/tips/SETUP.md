@@ -12,7 +12,7 @@ In the Supabase SQL editor:
 
 ## 2. Create the tips schema
 
-1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`.
+1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`. If you ran an earlier `tips-schema.sql` with Swedish team names, run `docs/schemas/tips-english-only.sql` once instead, then seed again (step 4).
 2. Project Settings → API → Exposed schemas: add `tips`.
 
 ## 3. Email and sign-up
@@ -80,22 +80,16 @@ The Python tests start their own Postgres from a wheel. They need no Docker, no 
 
 The links open a page with a button. Hotmail and other mail scanners open every link in a mail, which would use up a one-time link before the reader clicks it.
 
-**Confirm signup**, subject `Bekräfta ditt konto / Confirm your account`:
+**Confirm signup**, subject `Confirm your account`:
 
 ```html
-<p>Hej! Bekräfta ditt konto på wigh.nu/tips:</p>
-<p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=email">Bekräfta kontot</a></p>
-<hr>
 <p>Hi! Confirm your account at wigh.nu/tips:</p>
 <p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm the account</a></p>
 ```
 
-**Reset password**, subject `Nytt lösenord / New password`:
+**Reset password**, subject `New password`:
 
 ```html
-<p>Hej! Välj ett nytt lösenord på wigh.nu/tips. Om du inte bad om det kan du strunta i mejlet.</p>
-<p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Välj nytt lösenord</a></p>
-<hr>
 <p>Hi! Choose a new password at wigh.nu/tips. If you did not ask for this, ignore this email.</p>
 <p><a href="{{ .SiteURL }}/tips/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
 ```

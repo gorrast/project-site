@@ -1,7 +1,7 @@
 'use client'
 
 import { NativeSelect } from '@/components/ui/native-select'
-import { useT, type TextKey } from '@/lib/tips/i18n'
+import { useT, type TextKey } from '@/lib/tips/text'
 import { inconsistencies } from '@/lib/tips/standings'
 import type { Picks, Points, Stage, StageConfig, Team } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
@@ -35,11 +35,11 @@ function useReached() {
 }
 
 export function StagePicks({ picks, points, onChange }: { picks: Picks; points?: Points; onChange?: (change: StageChange) => void }) {
-  const { t, teamName, points: format } = useT()
+  const { t, points: format } = useT()
   const { stages, teams, teamById } = useTournament()
   const reached = useReached()
   const order = stages.map(s => s.stage)
-  const name = (id: number) => { const team = teamById.get(id); return team ? teamName(team) : '?' }
+  const name = (id: number) => { const team = teamById.get(id); return team ? team.name : '?' }
   const warnings = inconsistencies(order, picks.stages)
 
   const chip = (stage: StageConfig, team: Team, dim: boolean) => {
@@ -58,7 +58,7 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
           on ? 'border-accent bg-accent-soft text-ink' : dim ? 'border-line text-ink-3' : 'border-line-strong text-ink-2'
         )}
       >
-        {teamName(team)}
+        {team.name}
         {team.fifa_rank && <span className="ml-1.5 font-mono text-[11px] text-ink-3">{team.fifa_rank}</span>}
       </button>
     )
@@ -74,8 +74,8 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
           onChange={e => onChange?.({ stage: stage.stage, remove: chosen[0], add: e.target.value ? Number(e.target.value) : undefined })}
         >
           <option value="">{t('choose')}</option>
-          {[...teams].sort((a, b) => teamName(a).localeCompare(teamName(b))).map(team => (
-            <option key={team.id} value={team.id}>{teamName(team)}</option>
+          {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(team => (
+            <option key={team.id} value={team.id}>{team.name}</option>
           ))}
         </NativeSelect>
       )

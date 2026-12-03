@@ -51,7 +51,7 @@ export async function fetchTournament(slug: string): Promise<TournamentData | nu
     rows<Match>(of('matches').order('kickoff').order('match_no')),
     rows<BonusQuestion>(of('bonus_questions').order('sort_order')),
   ])
-  const names = await rows<Pick<Team, 'id' | 'code' | 'name_sv' | 'name_en'>>(
+  const names = await rows<Pick<Team, 'id' | 'code' | 'name'>>(
     db().from('teams').select('*').in('id', entries.map(e => e.team_id))
   )
   const byId = new Map(names.map(n => [n.id, n]))

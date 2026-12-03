@@ -59,13 +59,13 @@ function Settings({ slug, data, reload }: AdminTabProps) {
 }
 
 function TeamRow({ team, slug, locked, reload }: { team: AdminData['teams'][number]; slug: string; locked: boolean; reload: () => Promise<void> }) {
-  const [form, setForm] = useState({ code: team.code, name_sv: team.name_sv, name_en: team.name_en, fifa_rank: String(team.fifa_rank ?? '') })
+  const [form, setForm] = useState({ code: team.code, name: team.name, fifa_rank: String(team.fifa_rank ?? '') })
   const { busy, run, note } = useAction()
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
   const save = () =>
     run(async () => {
       const body: Record<string, unknown> = {}
-      for (const key of ['code', 'name_sv', 'name_en'] as const) if (form[key] !== team[key]) body[key] = form[key].trim()
+      for (const key of ['code', 'name'] as const) if (form[key] !== team[key]) body[key] = form[key].trim()
       if (form.fifa_rank !== String(team.fifa_rank ?? '')) body.fifa_rank = Number(form.fifa_rank)
       if (Object.keys(body).length === 0) return
       await call(`${slug}/teams/${team.team_id}`, 'PATCH', body)
@@ -75,8 +75,7 @@ function TeamRow({ team, slug, locked, reload }: { team: AdminData['teams'][numb
     <li className="flex flex-wrap items-center gap-2 border-t border-line py-2.5">
       <span className="w-6 font-mono text-[13px] text-ink-3">{team.group_letter}</span>
       <Input aria-label={`Code, ${team.code}`} className="w-20 font-mono uppercase" value={form.code} maxLength={4} onChange={e => set({ code: e.target.value.toUpperCase() })} />
-      <Input aria-label={`Swedish name, ${team.code}`} className="w-44" value={form.name_sv} onChange={e => set({ name_sv: e.target.value })} />
-      <Input aria-label={`English name, ${team.code}`} className="w-44" value={form.name_en} onChange={e => set({ name_en: e.target.value })} />
+      <Input aria-label={`Name, ${team.code}`} className="w-44" value={form.name} onChange={e => set({ name: e.target.value })} />
       <Input aria-label={`FIFA ranking, ${team.code}`} className="w-20 font-mono" inputMode="numeric" value={form.fifa_rank} disabled={locked} onChange={e => set({ fifa_rank: e.target.value })} />
       <Button variant="ghost" size="sm" disabled={busy} onClick={save}>Save</Button>
       {note}

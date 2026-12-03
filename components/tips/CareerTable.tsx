@@ -2,7 +2,7 @@
 
 import MedalBadge from '@/components/bluebaycup/MedalBadge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import type { CareerRow } from '@/lib/tips/types'
 
 export function CareerTable({ rows }: { rows: CareerRow[] }) {

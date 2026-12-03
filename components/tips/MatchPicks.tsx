@@ -1,7 +1,7 @@
 'use client'
 
 import { Segmented } from '@/components/ui/segmented'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import type { Match, MatchPick, Picks, Points } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { PointsMark } from './PointsMark'
@@ -16,7 +16,7 @@ const OPTIONS: { value: MatchPick; label: string }[] = [
 const outcome = (m: Match): MatchPick => (m.home_score! > m.away_score! ? '1' : m.home_score! < m.away_score! ? '2' : 'X')
 
 export function MatchPicks({ picks, points, onPick }: { picks: Picks; points?: Points; onPick?: (match: Match, pick: MatchPick) => void }) {
-  const { t, teamName, date } = useT()
+  const { t, date } = useT()
   const { matches, teams, teamById } = useTournament()
   const groups = [...new Set(teams.map(x => x.group_letter))].sort()
 
@@ -25,7 +25,7 @@ export function MatchPicks({ picks, points, onPick }: { picks: Picks; points?: P
     if (!team) return <span className="text-ink-3">{t('toBeDecided')}</span>
     return (
       <>
-        {teamName(team)} {team.fifa_rank && <span className="font-mono text-xs text-ink-3">({team.fifa_rank})</span>}
+        {team.name} {team.fifa_rank && <span className="font-mono text-xs text-ink-3">({team.fifa_rank})</span>}
       </>
     )
   }
@@ -39,7 +39,7 @@ export function MatchPicks({ picks, points, onPick }: { picks: Picks; points?: P
             {matches.filter(m => m.stage === 'group' && m.group_letter === letter).map(m => {
               const pick = picks.matches[m.id]
               const played = m.home_score !== null
-              const names = [m.home_team_id, m.away_team_id].map(id => { const x = id === null ? undefined : teamById.get(id); return x ? teamName(x) : '?' })
+              const names = [m.home_team_id, m.away_team_id].map(id => { const x = id === null ? undefined : teamById.get(id); return x ? x.name : '?' })
               return (
                 <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-5 py-3">
                   <div className="min-w-0 flex-1 basis-44">

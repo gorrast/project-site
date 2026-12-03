@@ -6,7 +6,7 @@ import { SectionHeading } from '@/components/SectionHeading'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useLoad, useSession } from '@/lib/tips/hooks'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import {
   addStagePick, clearBonus, fetchParticipants, fetchPicks, fetchPoints, leaveTournament, removeStagePick, replaceStagePick,
   saveBonus, saveMatchPick,

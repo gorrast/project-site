@@ -26,17 +26,17 @@ function Question({ q, slug, data, reload }: { q: BonusQuestion } & AdminTabProp
   }
   const options =
     q.answer_type === 'team'
-      ? [...data.teams].sort((a, b) => a.name_sv.localeCompare(b.name_sv, 'sv')).map(t => ({ value: String(t.team_id), label: t.name_sv }))
-      : (choices ?? []).map(c => ({ value: c.value, label: c.label.sv }))
+      ? [...data.teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => ({ value: String(t.team_id), label: t.name }))
+      : (choices ?? []).map(c => ({ value: c.value, label: c.label }))
 
   return (
     <li className="flex flex-col gap-3 border-t border-line p-5 first:border-t-0">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <span className={q.active ? 'font-medium' : 'font-medium text-ink-3 line-through'}>{text.sv}</span>
+        <span className={q.active ? 'font-medium' : 'font-medium text-ink-3 line-through'}>{text}</span>
         <Button variant="ghost" size="xs" disabled={busy} onClick={() => put({ active: !q.active })}>{q.active ? 'Drop this question' : 'Use this question'}</Button>
       </div>
       {q.answer_type === 'number' ? (
-        <Input aria-label={text.sv} inputMode="decimal" className="max-w-32" value={value} onChange={e => setValue(e.target.value)} />
+        <Input aria-label={text} inputMode="decimal" className="max-w-32" value={value} onChange={e => setValue(e.target.value)} />
       ) : (
         <fieldset className="flex flex-wrap gap-2">
           <legend className="mb-2 text-[13px] text-ink-3">Choose several if they tie.</legend>

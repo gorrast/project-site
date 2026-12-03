@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import type { BonusAnswer, BonusQuestion, Picks, Points } from '@/lib/tips/types'
 import { bonusText } from '@/lib/tournaments'
 import { PointsMark } from './PointsMark'
@@ -40,15 +40,15 @@ export function BonusPicks({ picks, points, onAnswer }: {
   /** null clears the answer */
   onAnswer?: (key: string, answer: BonusAnswer | null) => void
 }) {
-  const { t, pick, teamName } = useT()
+  const { t } = useT()
   const { tournament, questions, teams, teamById } = useTournament()
 
-  const name = (id: number) => { const team = teamById.get(id); return team ? teamName(team) : '?' }
+  const name = (id: number) => { const team = teamById.get(id); return team ? team.name : '?' }
   const show = (q: BonusQuestion, value: { n: number | null; teams: number[] | null; choices: string[] | null }) => {
     if (q.answer_type === 'number') return value.n === null ? null : String(value.n)
     if (q.answer_type === 'team') return value.teams?.map(name).join(', ') || null
     const { choices } = bonusText(tournament.slug, q.question_key)
-    return value.choices?.map(c => { const found = choices?.find(x => x.value === c); return found ? pick(found.label) : c }).join(', ') || null
+    return value.choices?.map(c => { const found = choices?.find(x => x.value === c); return found ? found.label : c }).join(', ') || null
   }
 
   const editor = (q: BonusQuestion, id: string) => {
@@ -66,8 +66,8 @@ export function BonusPicks({ picks, points, onAnswer }: {
     }
     const isTeam = q.answer_type === 'team'
     const options = isTeam
-      ? [...teams].sort((a, b) => teamName(a).localeCompare(teamName(b))).map(x => ({ value: String(x.id), label: teamName(x) }))
-      : (bonusText(tournament.slug, q.question_key).choices ?? []).map(c => ({ value: c.value, label: pick(c.label) }))
+      ? [...teams].sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ value: String(x.id), label: x.name }))
+      : (bonusText(tournament.slug, q.question_key).choices ?? []).map(c => ({ value: c.value, label: c.label }))
     const value = isTeam ? answer?.answer_team_id : answer?.answer_choice
     return (
       <NativeSelect
@@ -99,8 +99,8 @@ export function BonusPicks({ picks, points, onAnswer }: {
         })
         return (
           <div key={q.question_key} className={`flex flex-col gap-2 p-5 ${i ? 'border-t border-line' : ''}`}>
-            <label htmlFor={onAnswer ? id : undefined} className="text-[15px] font-medium">{pick(text)}</label>
-            {hint && <p className="max-w-[640px] text-[13px] text-ink-3">{pick(hint)}</p>}
+            <label htmlFor={onAnswer ? id : undefined} className="text-[15px] font-medium">{text}</label>
+            {hint && <p className="max-w-[640px] text-[13px] text-ink-3">{hint}</p>}
             {onAnswer ? editor(q, id) : (
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                 <span className="font-mono text-sm">{given ?? '–'}</span>

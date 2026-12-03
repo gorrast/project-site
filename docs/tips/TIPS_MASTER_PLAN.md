@@ -23,7 +23,7 @@ The work is split in two stages:
 | D | Supabase | Same project, new `tips` schema next to `fpl` and `ica`. **Before sign-up is enabled the ICA policies must be fixed** (section 3). |
 | E | Joining | Anyone can create an account. Joining a tournament needs a per-tournament join code, checked in the database. Admin can remove a participant; scores recompute because they are views. |
 | F | Stage picks | Free picks like the spreadsheet: only the number of teams per stage is enforced, not consistency between stages. |
-| G | Language | Swedish and English, switchable. Team names and bonus question texts exist in both. |
+| G | Language | English only (changed 3 December 2026). Swedish, if added later, goes through an i18n library, not extra database columns. |
 | H | Last match with 4+ goals | Kept, as a **choice** question (final / bronze match / a semi-final / a quarter-final / earlier or none), exact match, like the spreadsheet. In Stage 2 it is simulated with one historical base rate per knockout match, so it needs no scoreline model. |
 | I | Bonus definitions | Texts and hints stay in code (`lib/tournaments/<slug>/bonusQuestions.ts`). **Answer type, tolerance, active flag and correct answer live in the database** (`tips.bonus_questions`), because the SQL scoring views (decision 14) and the Python simulation both need them. This merges the planned `tournament_bonus_answers` table into one. |
 | J | API placement | Player-facing reads and writes go straight from the browser to Supabase with the user's session, so RLS is the enforcement. Admin actions go through the existing FastAPI app with the shared admin cookie pattern. |
@@ -157,8 +157,7 @@ create table tips.tournament_history (
 create table tips.teams (
   id      bigint generated always as identity primary key,
   code    text not null unique,     -- FIFA code, or a placeholder code such as 'IC1'
-  name_sv text not null,
-  name_en text not null
+  name    text not null
 );
 
 create table tips.tournament_teams (
@@ -488,7 +487,7 @@ app/tips/page.tsx                      career table + tournament list
 app/tips/login/page.tsx                sign in / sign up / forgot password
 app/tips/account/page.tsx              display name, new password
 app/tips/auth/confirm/route.ts         email-confirm and recovery token exchange, then redirect
-app/tips/[slug]/layout.tsx             tournament header, tab links, language switch, "archived" banner
+app/tips/[slug]/layout.tsx             tournament header, tab links, "archived" banner
 app/tips/[slug]/page.tsx               redirect: predictions before the deadline, leaderboard after
 app/tips/[slug]/predictions/page.tsx   account required
 app/tips/[slug]/status/page.tsx        public; groups / bracket toggle
@@ -509,7 +508,7 @@ app/tips/[slug]/admin/page.tsx         shared admin login
 | `Feed` | Posts, one level of replies, likes | |
 | `admin/*` | Tabs: Results, Bonus answers, Participants, Tournament | `LoginCard`, patterns from `app/bluebaycup/admin/page.tsx` |
 
-`lib/tips/queries.ts` (typed queries), `lib/tips/i18n.ts` (one `{ sv, en }` dictionary, a `useT()` hook, choice stored in a `tips_lang` cookie, default Swedish; no i18n library), `lib/tournaments/<slug>/bonusQuestions.ts` (text and hints in both languages, choice options), `lib/tournaments/index.ts` (registry by slug).
+`lib/tips/queries.ts` (typed queries), `lib/tips/text.ts` (English UI strings by key and date/number formatters behind a `useT()` hook, so a real i18n library can replace it later), `lib/tournaments/<slug>/bonusQuestions.ts` (text, hints and choice options), `lib/tournaments/index.ts` (registry by slug).
 
 Shortcuts taken on purpose: group standings use points, goal difference, goals scored only (the admin or the sync sets the real knockout fixtures, so a wrong tie-break in the table cannot affect scoring); a non-blocking warning, not an error, when stage picks are inconsistent.
 
@@ -539,7 +538,7 @@ Provider: **Gmail**, through a dev account that another project already uses (de
 1. Gmail: turn on 2-Step Verification on the dev account and create an app password.
 2. Supabase → Authentication → Emails → SMTP Settings: host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender = the same address, sender name `Tips`.
 3. Supabase → Authentication → URL configuration: site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
-4. Sign In / Providers → Email: "Confirm email" on, minimum password length 8. Emails → Templates: change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, with Swedish and English text in the same mail.
+4. Sign In / Providers → Email: "Confirm email" on, minimum password length 8. Emails → Templates: change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, in English.
 5. Send test mails to a Gmail and a Hotmail address and check they are not in spam.
 6. Only now enable sign-ups, and only after the ICA fix in section 3.
 
@@ -655,7 +654,7 @@ Today is 15 November 2026.
 | Milestone | Target | Contents |
 |---|---|---|
 | **M0 Foundations** | 22 Nov 2026 | ICA policy fix and RLS audit. Gmail SMTP and Supabase Auth setup. `tips-schema.sql` applied, `tips` exposed. Scoring and RLS test script passing. |
-| **M1 Accounts** | 6 Dec 2026 | Sign up, verify, sign in, reset, account page. `/tips` shell, tournament layout and tabs, join by code, language switch. |
+| **M1 Accounts** | 6 Dec 2026 | Sign up, verify, sign in, reset, account page. `/tips` shell, tournament layout and tabs, join by code. |
 | **M2 Predictions** | 20 Dec 2026 | After the draw on 11 Dec: seed `wwc2027` with three placeholder teams. Predictions form, lock behaviour. Soft opening for you and a few testers. |
 | **M3 Tournament view** | 31 Jan 2027 | Admin panel with manual results, bonus answers, participants. Leaderboard, status (groups and bracket), viewing others' picks after lock. `/tips` career table. 2023 replay passes. |
 | **M4 Invite** | Mar 2027 | Placeholders renamed after the February play-offs, FIFA ranks updated, Sweden question switched on or off. Join code sent to the group. |

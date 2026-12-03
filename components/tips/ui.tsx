@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import { cn } from '@/lib/utils'
 
 export const CARD = 'rounded-2xl border border-line bg-surface p-[clamp(16px,4vw,24px)]'

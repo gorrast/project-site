@@ -1,6 +1,3 @@
-export type Lang = 'sv' | 'en'
-export type Text = Record<Lang, string>
-
 export interface Tournament {
   id: number
   slug: string
@@ -24,8 +21,7 @@ export interface StageConfig {
 export interface Team {
   id: number
   code: string
-  name_sv: string
-  name_en: string
+  name: string
   group_letter: string
   fifa_rank: number | null
 }
@@ -59,9 +55,9 @@ export interface BonusQuestion {
 }
 
 export interface BonusText {
-  text: Text
-  hint?: Text
-  choices?: { value: string; label: Text }[]
+  text: string
+  hint?: string
+  choices?: { value: string; label: string }[]
 }
 
 export type MatchPick = '1' | 'X' | '2'

@@ -1,6 +1,6 @@
 'use client'
 
-import { useT } from '@/lib/tips/i18n'
+import { useT } from '@/lib/tips/text'
 import { cn } from '@/lib/utils'
 
 /** Points for one pick. undefined = not decided yet, shown as – (DESIGN.md › Principles 3). */

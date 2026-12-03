@@ -7,7 +7,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { authErrorKey } from '@/lib/tips/auth'
 import { useLoad, useSession } from '@/lib/tips/hooks'
-import { useT, type TextKey } from '@/lib/tips/i18n'
+import { useT, type TextKey } from '@/lib/tips/text'
 import { fetchDisplayName, renameProfile } from '@/lib/tips/queries'
 import { CenterCard, Field, LoadState, Notice } from './ui'
 
