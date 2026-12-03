@@ -1,4 +1,8 @@
-import type { Match, Stage } from './types'
+import type { BonusQuestion, Match, Stage, StageConfig } from './types'
+
+/** Picks a complete entry has: every group match, every stage slot, every active bonus question. */
+export const picksNeeded = (matches: Match[], stages: StageConfig[], questions: BonusQuestion[]) =>
+  matches.filter(m => m.stage === 'group').length + stages.reduce((sum, s) => sum + s.slots, 0) + questions.filter(q => q.active).length
 
 export interface StandingsRow {
   teamId: number

@@ -6,6 +6,7 @@ import { SectionHeading } from '@/components/SectionHeading'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useLoad, useSession } from '@/lib/tips/hooks'
+import { picksNeeded } from '@/lib/tips/standings'
 import { useT } from '@/lib/tips/text'
 import {
   addStagePick, clearBonus, fetchParticipants, fetchPicks, fetchPoints, leaveTournament, removeStagePick, replaceStagePick,
@@ -58,7 +59,7 @@ function Editor({ userId, onLeft }: { userId: string; onLeft: () => void }) {
 
   const tid = tournament.id
   const active = questions.filter(q => q.active)
-  const total = matches.filter(m => m.stage === 'group').length + stages.reduce((sum, s) => sum + s.slots, 0) + active.length
+  const total = picksNeeded(matches, stages, questions)
   const done =
     Object.keys(picks.matches).length +
     Object.values(picks.stages).reduce((sum, ids) => sum + ids.length, 0) +

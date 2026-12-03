@@ -145,7 +145,10 @@ const dict = {
 
   // leaderboard
   leaderboard: 'Leaderboard',
-  leaderboardOpen: 'Everyone who has joined so far. Predictions become visible to all when they lock.',
+  leaderboardOpen: 'Everyone who has joined so far, and how many of their predictions are in. The predictions themselves become visible when they lock.',
+  predictionsCol: 'Predictions',
+  picksDone: 'Done',
+  picksNone: 'Not started',
   leaderboardLive: '{played} of {total} matches played. Click a player to see their predictions.',
   nobodyYet: 'Nobody has joined yet.',
   matchesCol: 'Matches',

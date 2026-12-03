@@ -96,6 +96,12 @@ export async function joinTournament(slug: string, code: string): Promise<void> 
 export const leaveTournament = (tournamentId: number, userId: string) =>
   changed(db().from('tournament_participants').delete().eq('tournament_id', tournamentId).eq('user_id', userId).select())
 
+/** Picks made per participant, never the picks: readable before the deadline. */
+export async function fetchPickCounts(tournamentId: number): Promise<Map<string, number>> {
+  const counts = await rows<{ user_id: string; picks: number }>(db().rpc('pick_counts', { p_tournament_id: tournamentId }))
+  return new Map(counts.map(c => [c.user_id, Number(c.picks)]))
+}
+
 export const fetchLeaderboard = (tournamentId: number) =>
   rows<LeaderboardRow>(
     db().from('leaderboard').select('*').eq('tournament_id', tournamentId).order('rank').order('display_name')

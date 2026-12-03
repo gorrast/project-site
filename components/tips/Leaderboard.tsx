@@ -5,7 +5,8 @@ import { SectionHeading } from '@/components/SectionHeading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useLoad, useSession } from '@/lib/tips/hooks'
 import { useT } from '@/lib/tips/text'
-import { fetchAnalysis, fetchLeaderboard } from '@/lib/tips/queries'
+import { fetchAnalysis, fetchLeaderboard, fetchPickCounts } from '@/lib/tips/queries'
+import { picksNeeded } from '@/lib/tips/standings'
 import { cn } from '@/lib/utils'
 import { ChanceChart } from './ChanceChart'
 import { useTournament } from './TournamentShell'
@@ -13,11 +14,23 @@ import { LoadState } from './ui'
 
 const NUM = 'px-2 text-right font-mono text-[13px] text-ink-2 tabular-nums'
 
+function PickProgress({ done, needed }: { done: number; needed: number }) {
+  const { t } = useT()
+  const complete = done >= needed
+  return (
+    <TableCell className={cn(NUM, 'pr-5', complete ? 'text-accent-text' : done === 0 && 'text-ink-3')}>
+      {complete ? t('picksDone') : done === 0 ? t('picksNone') : `${done}/${needed}`}
+    </TableCell>
+  )
+}
+
 export function Leaderboard() {
   const { t, points, percent } = useT()
-  const { tournament, matches, locked } = useTournament()
+  const { tournament, matches, stages, questions, locked } = useTournament()
   const userId = useSession()?.user.id
   const { data, failed, reload } = useLoad(`${tournament.id}`, () => fetchLeaderboard(tournament.id))
+  const counts = useLoad(locked ? null : `${tournament.id}`, () => fetchPickCounts(tournament.id)).data
+  const needed = picksNeeded(matches, stages, questions)
   const analysis = useLoad(locked ? `${tournament.id}` : null, () => fetchAnalysis(tournament.id)).data
   const latest = analysis?.runs.at(-1)
   const chances = latest && analysis?.chances.get(latest.id)
@@ -48,6 +61,7 @@ export function Leaderboard() {
                     <TableHead className="pr-5 pl-2 text-right">{t('medalCol')}</TableHead>
                   </>
                 )}
+                {!locked && counts && <TableHead className="pr-5 text-right">{t('predictionsCol')}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -73,6 +87,7 @@ export function Leaderboard() {
                       <TableCell className={cn(NUM, 'pr-5')}>{r.medal_points ? points(r.medal_points) : '–'}</TableCell>
                     </>
                   )}
+                  {!locked && counts && <PickProgress done={counts.get(r.user_id) ?? 0} needed={needed} />}
                 </TableRow>
               ))}
             </TableBody>
