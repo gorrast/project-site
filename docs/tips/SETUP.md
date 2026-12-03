@@ -12,7 +12,7 @@ In the Supabase SQL editor:
 
 ## 2. Create the tips schema
 
-1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`. If you ran an earlier `tips-schema.sql` with Swedish team names, run `docs/schemas/tips-english-only.sql` once instead, then seed again (step 4).
+1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`. If you ran an earlier `tips-schema.sql` with Swedish team names, run `docs/schemas/tips-english-only.sql` once instead, then seed again (step 4). Also run `docs/schemas/tips-profile-setup.sql` once if your schema predates it (it lets accounts made outside /tips sign-up create their profile).
 2. Project Settings → API → Exposed schemas: add `tips`.
 
 ## 3. Email and sign-up

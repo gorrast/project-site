@@ -335,6 +335,18 @@ class AccessTest(SchemaTestCase):
         self.pg.execute("insert into auth.users default values")
         self.assertEqual(len(self.anon.table("profiles").select("*").execute().data), 2)
 
+    def test_account_without_a_profile_creates_its_own(self):
+        new = str(self.pg.execute("insert into auth.users default values returning id").fetchone()[0])
+        other = str(self.pg.execute("insert into auth.users default values returning id").fetchone()[0])
+        client = self.as_user(new)
+        self.denied(lambda: client.table("profiles").insert({"user_id": other, "display_name": "Someone"}).execute())
+        self.denied(lambda: self.anon.table("profiles").insert({"user_id": other, "display_name": "Someone"}).execute())
+        for bad in ("ann", "x"):  # taken (case-insensitive), too short
+            self.denied(lambda: client.table("profiles").insert({"user_id": new, "display_name": bad}).execute())
+        client.table("profiles").insert({"user_id": new, "display_name": "Newbie"}).execute()
+        self.denied(lambda: client.table("profiles").insert({"user_id": new, "display_name": "Again"}).execute())
+        self.denied(lambda: self.ann.table("profiles").insert({"user_id": self.a, "display_name": "Second"}).execute())
+
     def test_stage_pick_limits(self):
         insert = lambda stage, team: self.ann.table("predictions_advancement").insert(
             {"tournament_id": self.tid, "user_id": self.a, "stage": stage, "team_id": self.t[team]}

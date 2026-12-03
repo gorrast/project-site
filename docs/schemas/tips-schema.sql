@@ -400,6 +400,9 @@ create policy read_all on tips.tournament_teams        for select to anon, authe
 create policy read_all on tips.matches                 for select to anon, authenticated using (true);
 create policy read_all on tips.bonus_questions         for select to anon, authenticated using (true);
 
+-- Accounts made outside /tips sign-up (other features, the dashboard) create their profile on first visit.
+create policy create_own on tips.profiles for insert to authenticated
+  with check (user_id = (select auth.uid()));
 create policy rename_own on tips.profiles for update to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy leave_until_locked on tips.tournament_participants for delete to authenticated
@@ -454,6 +457,7 @@ grant insert, update, delete on tips.predictions_match, tips.predictions_advance
 grant insert (tournament_id, user_id, parent_id, body), delete on tips.posts to authenticated;
 grant insert, delete on tips.post_likes to authenticated;
 grant delete on tips.tournament_participants to authenticated;
+grant insert (user_id, display_name) on tips.profiles to authenticated;
 grant update (display_name) on tips.profiles to authenticated;
 grant all on all tables in schema tips to service_role;
 
