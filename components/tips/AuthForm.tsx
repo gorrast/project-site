@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/button'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { authErrorKey, safeNext } from '@/lib/tips/auth'
 import { useT, type TextKey } from '@/lib/tips/text'
-import { isNameTaken } from '@/lib/tips/queries'
-import { CenterCard, Field, Notice } from './ui'
+import { CenterCard, cleanNames, Field, NameFields, Notice } from './ui'
 
 type Mode = 'signIn' | 'signUp' | 'forgot'
 
@@ -18,7 +17,7 @@ export function AuthForm() {
   const [mode, setMode] = useState<Mode>('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [name, setName] = useState('')
+  const [names, setNames] = useState({ first_name: '', last_name: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<TextKey | null>(null)
   const [sent, setSent] = useState(false)
@@ -42,10 +41,9 @@ export function AuthForm() {
       const { error } = await auth.resetPasswordForEmail(email, { redirectTo: emailRedirectTo })
       if (error) return authErrorKey(error)
     } else {
-      const displayName = name.trim()
-      if (displayName.length < 2 || displayName.length > 40) return 'errNameLength'
-      if (await isNameTaken(displayName)) return 'errNameTaken'
-      const { error } = await auth.signUp({ email, password, options: { data: { display_name: displayName }, emailRedirectTo } })
+      const clean = cleanNames(names)
+      if (!clean) return 'errNames'
+      const { error } = await auth.signUp({ email, password, options: { data: clean, emailRedirectTo } })
       if (error) return authErrorKey(error)
     }
     setSent(true)
@@ -75,7 +73,7 @@ export function AuthForm() {
     <CenterCard title={title}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         {mode === 'signUp' && (
-          <Field label={t('displayName')} hint={t('displayNameHint')} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" maxLength={40} required />
+          <NameFields value={names} onChange={setNames} />
         )}
         <Field label={t('email')} type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
         {mode !== 'forgot' && (

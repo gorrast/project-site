@@ -23,6 +23,6 @@ export function authErrorKey(error: AuthError): TextKey {
       return 'errLink'
   }
   // The profile trigger rejected the row. The name is checked just before, so this is the rare race.
-  if (error.message.includes('Database error saving new user')) return 'errNameTaken'
+  if (error.message.includes('Database error saving new user')) return 'errNames'
   return 'errGeneric'
 }

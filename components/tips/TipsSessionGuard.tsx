@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { useLoad, useSession } from '@/lib/tips/hooks'
-import { createProfile, fetchDisplayName } from '@/lib/tips/queries'
+import { createProfile, fetchOwnNames } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
-import { CenterCard, CONTAINER, Field, LoadState, Notice } from './ui'
+import { CenterCard, cleanNames, CONTAINER, LoadState, NameFields, Notice } from './ui'
 
 // Sign-in pages, the email link page and the admin panel (its own login) stay open.
 const OPEN = /^\/tips\/(login|auth\/.*|[^/]+\/admin)$/
@@ -14,22 +14,21 @@ const OPEN = /^\/tips\/(login|auth\/.*|[^/]+\/admin)$/
 /** For an account made outside /tips sign-up: the profile the rest of tips needs. */
 function ProfileSetup({ userId, onDone }: { userId: string; onDone: () => void }) {
   const { t } = useT()
-  const [name, setName] = useState('')
+  const [names, setNames] = useState({ first_name: '', last_name: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<TextKey | null>(null)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    const next = name.trim()
-    if (next.length < 2 || next.length > 40) return setError('errNameLength')
+    const clean = cleanNames(names)
+    if (!clean) return setError('errNames')
     setBusy(true)
     setError(null)
     try {
-      await createProfile(userId, next)
+      await createProfile(userId, clean)
       onDone()
-    } catch (err) {
-      // 23505: the unique index on lower(display_name)
-      setError((err as { code?: string }).code === '23505' ? 'errNameTaken' : 'errGeneric')
+    } catch {
+      setError('errGeneric')
       setBusy(false)
     }
   }
@@ -37,7 +36,7 @@ function ProfileSetup({ userId, onDone }: { userId: string; onDone: () => void }
   return (
     <CenterCard title={t('setupTitle')} lead={t('setupLead')}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field label={t('displayName')} hint={t('displayNameHint')} value={name} onChange={e => setName(e.target.value)} maxLength={40} required />
+        <NameFields value={names} onChange={setNames} />
         {error && <Notice kind="error">{t(error)}</Notice>}
         <Button type="submit" disabled={busy}>{busy ? t('working') : t('continue')}</Button>
       </form>
@@ -53,7 +52,7 @@ export function TipsSessionGuard({ children }: { children: React.ReactNode }) {
   const session = useSession()
   const open = OPEN.test(pathname)
   const userId = session?.user.id
-  const profile = useLoad(!open && userId ? `profile:${userId}` : null, () => fetchDisplayName(userId!))
+  const profile = useLoad(!open && userId ? `profile:${userId}` : null, () => fetchOwnNames(userId!))
 
   useEffect(() => {
     if (!open && session === null) router.replace(`/tips/login?next=${encodeURIComponent(pathname)}`)

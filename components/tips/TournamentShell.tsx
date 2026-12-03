@@ -1,12 +1,12 @@
 'use client'
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { useLoad, usePassed } from '@/lib/tips/hooks'
 import { useT } from '@/lib/tips/text'
-import { fetchTournament, type TournamentData } from '@/lib/tips/queries'
+import { downloadExport, fetchTournament, type TournamentData } from '@/lib/tips/queries'
 import type { Team } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { CONTAINER, LoadState, Notice } from './ui'
@@ -23,6 +23,20 @@ export function useTournament(): TournamentValue {
   const value = useContext(TournamentContext)
   if (!value) throw new Error('useTournament needs a TournamentShell above it')
   return value
+}
+
+function DownloadButton({ slug }: { slug: string }) {
+  const { t } = useT()
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const download = () => {
+    setState('busy')
+    downloadExport(slug).then(() => setState('idle'), error => { console.error(error); setState('failed') })
+  }
+  return (
+    <Button variant="secondary" size="sm" disabled={state === 'busy'} onClick={download}>
+      {state === 'busy' ? t('working') : state === 'failed' ? t('retry') : t('downloadExcel')}
+    </Button>
+  )
 }
 
 export function TournamentShell({ slug, children }: { slug: string; children: ReactNode }) {
@@ -69,7 +83,7 @@ export function TournamentShell({ slug, children }: { slug: string; children: Re
           <Notice kind="info">
             <span className="flex flex-wrap items-center justify-between gap-3">
               {t('archivedBanner')}
-              <a href={`/api/tips/${slug}/export.xlsx`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{t('downloadExcel')}</a>
+              <DownloadButton slug={slug} />
             </span>
           </Notice>
         </div>

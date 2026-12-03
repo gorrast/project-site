@@ -8,38 +8,39 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { authErrorKey } from '@/lib/tips/auth'
 import { useLoad, useSession } from '@/lib/tips/hooks'
 import { useT, type TextKey } from '@/lib/tips/text'
-import { fetchDisplayName, renameProfile } from '@/lib/tips/queries'
-import { CenterCard, Field, LoadState, Notice } from './ui'
+import { fetchOwnNames, renameProfile, type Names } from '@/lib/tips/queries'
+import { CenterCard, cleanNames, Field, LoadState, NameFields, Notice } from './ui'
 
 type Result = { kind: 'error' | 'success'; text: TextKey }
 
-function NameForm({ userId, current }: { userId: string; current: string }) {
+function NameForm({ userId, current }: { userId: string; current: Names }) {
   const { t } = useT()
-  const [name, setName] = useState(current)
+  const [names, setNames] = useState(current)
+  const [saved, setSaved] = useState(current)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
+  const clean = cleanNames(names)
+  const unchanged = clean?.first_name === saved.first_name && clean?.last_name === saved.last_name
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    const next = name.trim()
-    if (next.length < 2 || next.length > 40) return setResult({ kind: 'error', text: 'errNameLength' })
+    if (!clean) return setResult({ kind: 'error', text: 'errNames' })
     setBusy(true)
     try {
-      await renameProfile(userId, next)
+      await renameProfile(userId, clean)
+      setSaved(clean)
       setResult({ kind: 'success', text: 'saved' })
-    } catch (error) {
-      // 23505: the unique index on lower(display_name)
-      const taken = (error as { code?: string }).code === '23505'
-      setResult({ kind: 'error', text: taken ? 'errNameTaken' : 'errGeneric' })
+    } catch {
+      setResult({ kind: 'error', text: 'errGeneric' })
     }
     setBusy(false)
   }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label={t('displayName')} hint={t('displayNameHint')} value={name} onChange={e => setName(e.target.value)} maxLength={40} required />
+      <NameFields value={names} onChange={setNames} />
       {result && <Notice kind={result.kind}>{t(result.text)}</Notice>}
-      <Button type="submit" variant="secondary" disabled={busy || name.trim() === current}>{t('save')}</Button>
+      <Button type="submit" variant="secondary" disabled={busy || unchanged}>{t('save')}</Button>
     </form>
   )
 }
@@ -75,7 +76,7 @@ export function AccountForm() {
   const router = useRouter()
   const session = useSession()
   const userId = session?.user.id ?? null
-  const name = useLoad(userId, () => fetchDisplayName(userId!))
+  const name = useLoad(userId, () => fetchOwnNames(userId!))
 
   if (session === null) {
     return (

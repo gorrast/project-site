@@ -246,19 +246,31 @@ export const unlikePost = (id: number, userId: string) =>
 
 // ─── Profile ─────────────────────────────────────────────────────────────────
 
-export async function fetchDisplayName(userId: string): Promise<string | null> {
-  const [profile] = await rows<{ display_name: string }>(db().from('profiles').select('display_name').eq('user_id', userId))
-  return profile?.display_name ?? null
+/** The export needs the player's token, which a plain link cannot send. */
+export async function downloadExport(slug: string): Promise<void> {
+  const { data } = await createSupabaseBrowserClient().auth.getSession()
+  const response = await fetch(`/api/tips/${slug}/export.xlsx`, {
+    headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` },
+  })
+  if (!response.ok) throw new Error(`Export failed: ${response.status}`)
+  const url = URL.createObjectURL(await response.blob())
+  Object.assign(document.createElement('a'), { href: url, download: `${slug}.xlsx` }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-/** Case-insensitive, like the unique index. Names are public, so checking one reveals nothing. */
-export async function isNameTaken(name: string): Promise<boolean> {
-  const escaped = name.replace(/[\\%_]/g, c => '\\' + c)
-  return (await rows(db().from('profiles').select('user_id').ilike('display_name', escaped))).length > 0
+export interface Names {
+  first_name: string
+  last_name: string
 }
 
-export const createProfile = (userId: string, name: string) =>
-  changed(db().from('profiles').insert({ user_id: userId, display_name: name }).select())
+/** null when the account has no tips profile yet. */
+export async function fetchOwnNames(userId: string): Promise<Names | null> {
+  const [profile] = await rows<Names>(db().from('profiles').select('first_name, last_name').eq('user_id', userId))
+  return profile ?? null
+}
 
-export const renameProfile = (userId: string, name: string) =>
-  changed(db().from('profiles').update({ display_name: name }).eq('user_id', userId).select())
+export const createProfile = (userId: string, names: Names) =>
+  changed(db().from('profiles').insert({ user_id: userId, ...names }).select())
+
+export const renameProfile = (userId: string, names: Names) =>
+  changed(db().from('profiles').update(names).eq('user_id', userId).select())

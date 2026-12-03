@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import type { Names } from '@/lib/tips/queries'
 import { useT } from '@/lib/tips/text'
 import { cn } from '@/lib/utils'
 
@@ -17,6 +18,23 @@ export function Field({ label, hint, ...props }: React.ComponentProps<'input'> &
       <Input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
       {hint && <span id={`${id}-hint`} className="text-xs text-ink-3">{hint}</span>}
     </div>
+  )
+}
+
+/** Trimmed names, or null when one is missing. The database also checks this. */
+export function cleanNames(names: Names): Names | null {
+  const first_name = names.first_name.trim()
+  const last_name = names.last_name.trim()
+  return first_name && last_name ? { first_name, last_name } : null
+}
+
+export function NameFields({ value, onChange }: { value: Names; onChange: (next: Names) => void }) {
+  const { t } = useT()
+  return (
+    <>
+      <Field label={t('firstName')} value={value.first_name} onChange={e => onChange({ ...value, first_name: e.target.value })} autoComplete="given-name" maxLength={40} required />
+      <Field label={t('lastName')} hint={t('namesHint')} value={value.last_name} onChange={e => onChange({ ...value, last_name: e.target.value })} autoComplete="family-name" maxLength={40} required />
+    </>
   )
 }
 
