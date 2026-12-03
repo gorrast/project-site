@@ -14,14 +14,9 @@ import { LoadState } from './ui'
 
 const NUM = 'px-2 text-right font-mono text-[13px] text-ink-2 tabular-nums'
 
-function PickProgress({ done, needed }: { done: number; needed: number }) {
+function DoneCell({ done }: { done: boolean }) {
   const { t } = useT()
-  const complete = done >= needed
-  return (
-    <TableCell className={cn(NUM, 'pr-5', complete ? 'text-accent-text' : done === 0 && 'text-ink-3')}>
-      {complete ? t('picksDone') : done === 0 ? t('picksNone') : `${done}/${needed}`}
-    </TableCell>
-  )
+  return <TableCell className={cn(NUM, 'pr-5', done ? 'text-accent-text' : 'text-ink-3')}>{t(done ? 'picksDone' : 'picksNotDone')}</TableCell>
 }
 
 export function Leaderboard() {
@@ -31,12 +26,14 @@ export function Leaderboard() {
   const { data, failed, reload } = useLoad(`${tournament.id}`, () => fetchLeaderboard(tournament.id))
   const counts = useLoad(locked ? null : `${tournament.id}`, () => fetchPickCounts(tournament.id)).data
   const needed = picksNeeded(matches, stages, questions)
+  const isDone = (id: string) => (counts?.get(id) ?? 0) >= needed
   const analysis = useLoad(locked ? `${tournament.id}` : null, () => fetchAnalysis(tournament.id)).data
   const latest = analysis?.runs.at(-1)
   const chances = latest && analysis?.chances.get(latest.id)
   if (!data) return <LoadState failed={failed} reload={reload} />
 
   const played = matches.filter(m => m.home_score !== null).length
+  const doneCount = data.filter(r => isDone(r.user_id)).length
   const caption = locked ? t('leaderboardLive', { played, total: matches.length }) : t('leaderboardOpen')
   return (
     <>
@@ -44,6 +41,12 @@ export function Leaderboard() {
       {data.length === 0 ? (
         <p className="text-sm text-ink-3">{t('nobodyYet')}</p>
       ) : (
+        <>
+          {!locked && counts && (
+            <p className={cn('mb-4 font-mono text-sm tabular-nums', doneCount === data.length ? 'text-accent-text' : 'text-ink')}>
+              {t('doneCount', { done: doneCount, total: data.length })}
+            </p>
+          )}
         <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           <Table className={locked ? 'min-w-[520px]' : undefined}>
             <TableHeader>
@@ -87,12 +90,13 @@ export function Leaderboard() {
                       <TableCell className={cn(NUM, 'pr-5')}>{r.medal_points ? points(r.medal_points) : '–'}</TableCell>
                     </>
                   )}
-                  {!locked && counts && <PickProgress done={counts.get(r.user_id) ?? 0} needed={needed} />}
+                  {!locked && counts && <DoneCell done={isDone(r.user_id)} />}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
+        </>
       )}
       {analysis && latest && <ChanceChart analysis={analysis} players={data} initial={userId} />}
     </>
