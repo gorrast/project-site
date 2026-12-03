@@ -1,6 +1,5 @@
 'use client'
 
-import { Segmented } from '@/components/ui/segmented'
 import { useT } from '@/lib/tips/text'
 import type { Match, MatchPick, Picks, Points } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
@@ -49,13 +48,22 @@ export function MatchPicks({ picks, points, onPick }: { picks: Picks; points?: P
                     <div className="text-xs text-ink-3">{date(m.kickoff)}</div>
                   </div>
                   {onPick ? (
-                    <Segmented
-                      label={names.join(' – ')}
-                      size="sm"
-                      options={OPTIONS}
-                      value={pick ?? ('' as MatchPick)}
-                      onChange={next => next !== pick && onPick(m, next)}
-                    />
+                    <div role="group" aria-label={names.join(' – ')} className="flex gap-1.5">
+                      {OPTIONS.map(o => (
+                        <button
+                          key={o.value}
+                          type="button"
+                          aria-pressed={pick === o.value}
+                          onClick={() => o.value !== pick && onPick(m, o.value)}
+                          className={cn(
+                            'h-8 w-10 cursor-pointer rounded-full border font-mono text-[13px] transition-colors',
+                            pick === o.value ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong text-ink-2 hover:bg-surface-2'
+                          )}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
                   ) : (
                     <div className="flex items-center gap-4 font-mono text-[13px] tabular-nums">
                       <span className="text-ink-3">{played ? `${m.home_score}–${m.away_score}` : ''}</span>
