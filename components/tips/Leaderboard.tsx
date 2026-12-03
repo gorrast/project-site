@@ -5,7 +5,7 @@ import { SectionHeading } from '@/components/SectionHeading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useLoad, useSession } from '@/lib/tips/hooks'
 import { useT } from '@/lib/tips/text'
-import { fetchAnalysis, fetchLeaderboard, fetchPickCounts } from '@/lib/tips/queries'
+import { fetchAnalysis, fetchJoinOrder, fetchLeaderboard, fetchPickCounts } from '@/lib/tips/queries'
 import { picksNeeded } from '@/lib/tips/standings'
 import { cn } from '@/lib/utils'
 import { ChanceChart } from './ChanceChart'
@@ -23,7 +23,7 @@ export function Leaderboard() {
   const { t, points, percent } = useT()
   const { tournament, matches, stages, questions, locked } = useTournament()
   const userId = useSession()?.user.id
-  const { data, failed, reload } = useLoad(`${tournament.id}`, () => fetchLeaderboard(tournament.id))
+  const { data, failed, reload } = useLoad(`${tournament.id}:${locked}`, () => (locked ? fetchLeaderboard : fetchJoinOrder)(tournament.id))
   const counts = useLoad(locked ? null : `${tournament.id}`, () => fetchPickCounts(tournament.id)).data
   const needed = picksNeeded(matches, stages, questions)
   const isDone = (id: string) => (counts?.get(id) ?? 0) >= needed
@@ -51,8 +51,8 @@ export function Leaderboard() {
           <Table className={locked ? 'min-w-[520px]' : undefined}>
             <TableHeader>
               <TableRow>
-                {locked && <TableHead className="w-10 pl-5">#</TableHead>}
-                <TableHead className={cn('bbc:w-full', !locked && 'pl-5')}>{t('player')}</TableHead>
+                <TableHead className="w-10 pl-5">#</TableHead>
+                <TableHead className="bbc:w-full">{t('player')}</TableHead>
                 {locked && (
                   <>
                     {/* Right after the name, so a phone shows it without scrolling. */}
@@ -71,8 +71,8 @@ export function Leaderboard() {
               {data.map(r => (
                 // The link in the name stretches over the row, so the whole row opens the player's picks.
                 <TableRow key={r.user_id} data-state={r.user_id === userId ? 'selected' : undefined} className="relative">
-                  {locked && <TableCell className={cn('pl-5 font-mono text-[13px]', r.rank <= 3 ? 'text-ink' : 'text-ink-3')}>{r.rank}</TableCell>}
-                  <TableCell className={cn('font-medium', !locked && 'pl-5')}>
+                  <TableCell className={cn('pl-5 font-mono text-[13px]', locked && r.rank <= 3 ? 'text-ink' : 'text-ink-3')}>{r.rank}</TableCell>
+                  <TableCell className="font-medium">
                     <span className="flex items-center gap-2">
                       {r.user_id === userId && <span className="size-2 rounded-full bg-accent" />}
                       {locked ? (

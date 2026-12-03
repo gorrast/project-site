@@ -107,6 +107,18 @@ export const fetchLeaderboard = (tournamentId: number) =>
     db().from('leaderboard').select('*').eq('tournament_id', tournamentId).order('rank').order('display_name')
   )
 
+/** Before the deadline there is nothing to rank: players in the order they joined, numbered from 1. */
+export async function fetchJoinOrder(tournamentId: number): Promise<LeaderboardRow[]> {
+  const [board, joined] = await Promise.all([
+    fetchLeaderboard(tournamentId),
+    rows<{ user_id: string }>(
+      db().from('tournament_participants').select('user_id').eq('tournament_id', tournamentId).order('joined_at').order('user_id')
+    ),
+  ])
+  const byId = new Map(board.map(r => [r.user_id, r]))
+  return joined.flatMap(j => byId.get(j.user_id) ?? []).map((r, i) => ({ ...r, rank: i + 1 }))
+}
+
 // ─── Picks ───────────────────────────────────────────────────────────────────
 
 export async function fetchPicks(tournamentId: number, userId: string): Promise<Picks> {
