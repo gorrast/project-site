@@ -12,7 +12,7 @@ In the Supabase SQL editor:
 
 ## 2. Create the tips schema
 
-1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`. If you ran an earlier `tips-schema.sql` with Swedish team names, run `docs/schemas/tips-english-only.sql` once instead, then seed again (step 4). Also run `docs/schemas/tips-real-names.sql` once if your profiles still have only a display name (it switches to first name and surname, makes names visible to signed-in users only, and lets accounts made outside /tips sign-up create their profile). Run `docs/schemas/tips-pick-counts.sql` once if `tips.pick_counts` is missing (the leaderboard's prediction progress before the deadline).
+1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`.
 2. Project Settings → API → Exposed schemas: add `tips`.
 
 ## 3. Email and sign-up

@@ -4,7 +4,7 @@
 
 ## 1. Context
 
-A football prediction pool ("tips") at `wigh.nu/tips`, replacing the Excel form the group has used for Euros and World Cups (`docs/tips/VM-tips 2026 - Formulär.xlsm`). The first tournament is a trial: the FIFA Women's World Cup 2027 in Brazil (32 teams, 8 groups of 4, top two to a round of 16, 64 matches, third-place match, 24 June to 25 July 2027). Later tournaments use other formats (24-team Euros, 48-team World Cups), so schema and routes are multi-tournament and multi-format from the start.
+A football prediction pool ("tips") at `wigh.nu/tips`, replacing the Excel form the group has used for Euros and World Cups (removed from the repo on 3 December 2026: it held personal data). The first tournament is a trial: the FIFA Women's World Cup 2027 in Brazil (32 teams, 8 groups of 4, top two to a round of 16, 64 matches, third-place match, 24 June to 25 July 2027). Later tournaments use other formats (24-team Euros, 48-team World Cups), so schema and routes are multi-tournament and multi-format from the start.
 
 The work is split in two stages:
 
