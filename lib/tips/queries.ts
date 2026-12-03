@@ -257,5 +257,8 @@ export async function isNameTaken(name: string): Promise<boolean> {
   return (await rows(db().from('profiles').select('user_id').ilike('display_name', escaped))).length > 0
 }
 
+export const createProfile = (userId: string, name: string) =>
+  changed(db().from('profiles').insert({ user_id: userId, display_name: name }).select())
+
 export const renameProfile = (userId: string, name: string) =>
   changed(db().from('profiles').update({ display_name: name }).eq('user_id', userId).select())

@@ -32,6 +32,8 @@ const dict = {
   email: 'Email',
   password: 'Password',
   newPassword: 'New password',
+  setupTitle: 'Finish setting up',
+  setupLead: 'Your account has no tips profile yet. Choose the name other players will see.',
   displayName: 'Display name',
   displayNameHint: 'Shown on the leaderboard, also to visitors who are not signed in.',
   passwordHint: 'At least 8 characters.',
