@@ -145,7 +145,6 @@ const dict = {
 
   // leaderboard
   leaderboard: 'Leaderboard',
-  leaderboardOpen: 'Everyone who has joined so far, in the order they joined, and whether their predictions are complete. The predictions themselves become visible when they lock.',
   predictionsCol: 'Predictions',
   picksDone: 'Done',
   picksNotDone: 'Not done',

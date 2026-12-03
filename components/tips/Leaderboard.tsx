@@ -34,7 +34,7 @@ export function Leaderboard() {
 
   const played = matches.filter(m => m.home_score !== null).length
   const doneCount = data.filter(r => isDone(r.user_id)).length
-  const caption = locked ? t('leaderboardLive', { played, total: matches.length }) : t('leaderboardOpen')
+  const caption = locked ? t('leaderboardLive', { played, total: matches.length }) : undefined
   return (
     <>
       <SectionHeading title={t('leaderboard')} caption={caption} />
