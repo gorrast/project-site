@@ -18,11 +18,13 @@ In the Supabase SQL editor:
 ## 3. Email and sign-up
 
 1. **Gmail (the dev account):** turn on 2-Step Verification, then create an app password under Google Account → Security → App passwords. The account is shared with another project, so both send against the same daily limit (about 500 recipients).
-2. **Supabase → Authentication → SMTP:** host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender email = the same Gmail address, sender name `Tips`.
-3. **Authentication → URL configuration:** site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
-4. **Authentication → Providers → Email:** turn on "Confirm email" and set the minimum password length to 8.
-5. **Authentication → Email templates:** replace the two templates with the ones at the end of this file.
-6. Turn on sign-ups. Create an account with a Gmail and a Hotmail address, and reset the password of both. Check that the mails are not in spam.
+2. **Supabase → Authentication → Emails → SMTP Settings** ([link](https://supabase.com/dashboard/project/_/auth/smtp)): turn on custom SMTP. Host `smtp.gmail.com`, port 465, username = the Gmail address, password = the app password, sender email = the same Gmail address, sender name `Tips`.
+3. **Authentication → URL Configuration:** site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
+4. **Authentication → Sign In / Providers**, then click **Email** in the provider list ([link](https://supabase.com/dashboard/project/_/auth/providers?provider=Email)): check that "Confirm email" is on (the default for hosted projects) and set the minimum password length to 8.
+5. **Authentication → Emails → Templates** ([link](https://supabase.com/dashboard/project/_/auth/templates)): open "Confirm sign up" and "Reset password" and replace the subject and body of each with the ones at the end of this file.
+6. **Authentication → Sign In / Providers:** check that "Allow new users to sign up" is on. Create an account with a Gmail and a Hotmail address (not the sending account), and reset the password of both. Check that the mails are not in spam.
+
+The links use `_` in place of the project; Supabase asks which project to open.
 
 ## 4. Create the tournaments
 

@@ -537,9 +537,9 @@ New tournaments are created by a seed script, not an admin form: `scripts/tips/s
 Provider: **Gmail**, through a dev account that another project already uses (decided 2 December 2026, replacing Resend). It needs no DNS work, and the pool sends a few dozen mails in total. The cost is a gmail.com sender instead of `tips@wigh.nu`. Resend stays the fallback: switching only changes the SMTP fields, plus DNS records on `wigh.nu`.
 
 1. Gmail: turn on 2-Step Verification on the dev account and create an app password.
-2. Supabase → Authentication → SMTP: host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender = the same address, sender name `Tips`.
+2. Supabase → Authentication → Emails → SMTP Settings: host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender = the same address, sender name `Tips`.
 3. Supabase → Authentication → URL configuration: site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
-4. Turn on "Confirm email". Change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, with Swedish and English text in the same mail.
+4. Sign In / Providers → Email: "Confirm email" on, minimum password length 8. Emails → Templates: change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, with Swedish and English text in the same mail.
 5. Send test mails to a Gmail and a Hotmail address and check they are not in spam.
 6. Only now enable sign-ups, and only after the ICA fix in section 3.
 
