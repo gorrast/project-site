@@ -149,7 +149,7 @@ const dict = {
   picksDone: 'Done',
   picksNotDone: 'Not done',
   doneCount: '{done} of {total} done',
-  leaderboardLive: '{played} of {total} matches played. Click a player to see their predictions.',
+  leaderboardLive: '{played} of {total} matches played',
   nobodyYet: 'Nobody has joined yet.',
   matchesCol: 'Matches',
   stagesCol: 'Stages',
