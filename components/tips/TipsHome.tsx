@@ -3,26 +3,43 @@
 import Link from 'next/link'
 import { SectionHeading } from '@/components/SectionHeading'
 import { RevealHeading } from '@/components/ui/Motion'
-import { useLoad } from '@/lib/tips/hooks'
+import { useLoad, useSession } from '@/lib/tips/hooks'
 import { useT } from '@/lib/tips/text'
-import { fetchCareer, fetchTournaments } from '@/lib/tips/queries'
+import { fetchHistory, fetchTournaments } from '@/lib/tips/queries'
 import type { Tournament } from '@/lib/tips/types'
-import { CareerTable } from './CareerTable'
 import { CONTAINER, LoadState } from './ui'
 
 async function load() {
-  const [tournaments, career] = await Promise.all([fetchTournaments(), fetchCareer()])
-  return { tournaments, career, loadedAt: Date.now() }
+  const [tournaments, history] = await Promise.all([fetchTournaments(), fetchHistory()])
+  return { tournaments, history, loadedAt: Date.now() }
 }
 
+const CARD = 'flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-accent hover:bg-surface-2'
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4'
+
 export function TipsHome() {
-  const { t, date } = useT()
+  const { t, date, points } = useT()
+  const userId = useSession()?.user.id
   const { data, failed, reload } = useLoad('home', load)
 
-  const state = (tournament: Tournament, now: number) =>
-    tournament.status === 'archived' ? t('archived')
-    : new Date(tournament.prediction_deadline).getTime() <= now ? t('locked')
-    : t('openUntil', { date: date(tournament.prediction_deadline) })
+  const card = (tournament: Tournament, line: string) => (
+    <li key={tournament.id}>
+      <Link href={`/tips/${tournament.slug}`} className={CARD}>
+        <span className="font-display text-xl font-semibold tracking-[-0.02em]">{tournament.name}</span>
+        <span className="text-[13px] text-ink-3">{line}</span>
+      </Link>
+    </li>
+  )
+
+  const current = data?.tournaments.filter(x => x.status !== 'archived') ?? []
+  const finished = data?.tournaments.filter(x => x.status === 'archived') ?? []
+  const finish = (tournamentId: number) => {
+    const rows = data!.history.filter(h => h.tournament_id === tournamentId)
+    const mine = rows.find(h => h.user_id === userId)
+    return mine
+      ? t('yourFinish', { rank: mine.final_rank, count: rows.length, points: points(Number(mine.final_points)) })
+      : t('notPlayed')
+  }
 
   return (
     <div className={`${CONTAINER} pb-[120px]`}>
@@ -38,24 +55,23 @@ export function TipsHome() {
         <div className="flex flex-col gap-20">
           <section>
             <SectionHeading title={t('tournaments')} />
-            {data.tournaments.length === 0 ? (
+            {current.length === 0 ? (
               <p className="text-sm text-ink-3">{t('noTournaments')}</p>
             ) : (
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
-                {data.tournaments.map(x => (
-                  <li key={x.id}>
-                    <Link href={`/tips/${x.slug}`} className="flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-accent hover:bg-surface-2">
-                      <span className="font-display text-xl font-semibold tracking-[-0.02em]">{x.name}</span>
-                      <span className="text-[13px] text-ink-3">{state(x, data.loadedAt)}</span>
-                    </Link>
-                  </li>
-                ))}
+              <ul className={GRID}>
+                {current.map(x =>
+                  card(x, new Date(x.prediction_deadline).getTime() <= data.loadedAt ? t('locked') : t('openUntil', { date: date(x.prediction_deadline) }))
+                )}
               </ul>
             )}
           </section>
           <section>
-            <SectionHeading title={t('career')} caption={t('careerCaption')} />
-            <CareerTable rows={data.career} />
+            <SectionHeading title={t('history')} />
+            {finished.length === 0 ? (
+              <p className="text-sm text-ink-3">{t('historyEmpty')}</p>
+            ) : (
+              <ul className={GRID}>{finished.map(x => card(x, finish(x.id)))}</ul>
+            )}
           </section>
         </div>
       )}

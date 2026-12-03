@@ -22,6 +22,17 @@ async function changed(query: PromiseLike<{ data: unknown; error: unknown }>): P
 export const fetchTournaments = () =>
   rows<Tournament>(db().from('tournaments').select('*').order('prediction_deadline', { ascending: false }))
 
+export interface HistoryRow {
+  tournament_id: number
+  user_id: string
+  final_rank: number
+  final_points: number
+}
+
+// shortcut: reads every archived standing; fine for one group of friends, filter by tournament if it grows.
+export const fetchHistory = () =>
+  rows<HistoryRow>(db().from('tournament_history').select('tournament_id, user_id, final_rank, final_points'))
+
 export async function fetchCareer(): Promise<CareerRow[]> {
   const career = await rows<CareerRow>(db().from('career').select('*'))
   return career.sort(

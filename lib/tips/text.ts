@@ -10,9 +10,14 @@ const dict = {
 
   // /tips
   homeLead: 'Predict matches, knockout teams and bonus questions before each tournament. The fewer who get it right, the more it is worth.',
-  tournaments: 'Tournaments',
+  tournaments: 'Now and upcoming',
   noTournaments: 'No tournaments are open right now.',
-  career: 'All time',
+  history: 'History',
+  historyEmpty: 'Finished tournaments show up here.',
+  yourFinish: 'You finished {rank} of {count}, {points} p',
+  notPlayed: 'You did not take part',
+  home: 'Home',
+  career: 'All-time stats',
   careerCaption: 'Finished tournaments. Ranked by gold, then silver and bronze.',
   careerEmpty: 'The table fills up once the first tournament is finished.',
   player: 'Player',
