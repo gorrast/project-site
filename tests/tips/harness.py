@@ -32,8 +32,6 @@ create table auth.users (id uuid primary key default gen_random_uuid(), raw_user
 create function auth.uid() returns uuid language sql stable as
   $$ select (nullif(current_setting('request.jwt.claims', true), '')::json->>'sub')::uuid $$;
 grant usage on schema auth to anon, authenticated, service_role;
-create table public.admin_credentials (username text, password_hash text, salt text);
-grant select on public.admin_credentials to service_role;
 """
 
 _server = None

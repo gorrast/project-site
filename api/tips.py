@@ -1,8 +1,8 @@
 """Admin routes for the prediction pool at /tips (docs/tips/TIPS_MASTER_PLAN.md, section 7).
 
 Players read and write straight from the browser to Supabase, so RLS is what protects their picks.
-Everything here that uses admin_client() bypasses RLS and sits behind the admin cookie. The export
-is for the admin, or for a signed-in player acting with their own token so RLS decides what it holds.
+Everything here that uses admin_client() bypasses RLS and needs the tips_admin role (or god). The
+export is for the admin, or for a signed-in player acting with their own token so RLS decides.
 """
 
 import io
@@ -13,18 +13,17 @@ from uuid import UUID
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 from postgrest.exceptions import APIError
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .admin_auth import LoginBody, authenticate_admin, require_admin_cookie, set_admin_cookie, verify_session_token
+from .admin_auth import access_token, has_access, require_role, signed_in_claims
 from .clients import admin_client, anon_client, fetch_all, user_client
 from .tips_rules import advancing_teams, winner_side
 
 router = APIRouter(prefix="/api/tips")
 
-TIPS_ADMIN_COOKIE = "tips_admin_session"
-require_tips_admin = require_admin_cookie(TIPS_ADMIN_COOKIE)
+require_tips_admin = require_role("tips_admin")
 admin_only = [Depends(require_tips_admin)]
 
 RESULT_FIELDS = {"home_score", "away_score", "home_pens", "away_pens", "late_decided"}
@@ -105,30 +104,6 @@ def write(query):
 
 # ---------------------------------------------------------------------------
 # Auth
-# ---------------------------------------------------------------------------
-
-
-@router.post("/admin/login")
-def tips_admin_login(body: LoginBody):
-    if not authenticate_admin(body.username, body.password):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-    response = JSONResponse({"success": True})
-    set_admin_cookie(response, TIPS_ADMIN_COOKIE, body.username)
-    return response
-
-
-@router.get("/admin/check")
-def tips_admin_check(username: str = Depends(require_tips_admin)):
-    return {"authenticated": True, "username": username}
-
-
-@router.post("/admin/logout")
-def tips_admin_logout():
-    response = JSONResponse({"success": True})
-    response.delete_cookie(TIPS_ADMIN_COOKIE, path="/")
-    return response
-
-
 # ---------------------------------------------------------------------------
 # Admin
 # ---------------------------------------------------------------------------
@@ -368,14 +343,12 @@ def keepalive():
 def export(slug: str, request: Request):
     from openpyxl import Workbook  # only this route needs it
 
-    # Names are for signed-in users only, so the anon client would get no standings.
-    bearer = request.headers.get("authorization", "")
-    if verify_session_token(request.cookies.get(TIPS_ADMIN_COOKIE, "")):
-        db = admin_client().schema("tips")
-    elif bearer.startswith("Bearer "):
-        db = user_client(bearer.removeprefix("Bearer "), "tips")
-    else:
+    # Names are for signed-in users only, so the anon client would get no standings. The admin sees
+    # everything; a player reads as themselves, so RLS decides.
+    claims = signed_in_claims(request)
+    if claims is None:
         raise HTTPException(401, "Sign in to download")
+    db = admin_client().schema("tips") if has_access(claims, "tips_admin") else user_client(access_token(request), "tips")
     tournament = get_tournament(db, slug)
     tid = tournament["id"]
     standings = sorted(by_tournament(db, "leaderboard", tid, "user_id"), key=lambda r: (r["rank"], r["display_name"].lower()))

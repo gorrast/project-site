@@ -13,16 +13,15 @@ from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel
 
-from .admin_auth import LoginBody, authenticate_admin, require_admin_cookie, set_admin_cookie
+from .admin_auth import require_role
 from .clients import admin_client, fetch_all
 
 router = APIRouter(prefix="/api/ica-tracking")
 
-ICA_ADMIN_COOKIE = "ica_admin_session"
-require_ica_admin = require_admin_cookie(ICA_ADMIN_COOKIE)
+require_ica_admin = require_role("kivra_admin")
 
 LOCAL_TZ = ZoneInfo("Europe/Stockholm")
 Consumer = Literal["shared", "Hugo", "Benjamin"]
@@ -31,36 +30,6 @@ MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
 ]
-
-
-# ---------------------------------------------------------------------------
-# Auth routes
-# ---------------------------------------------------------------------------
-
-
-@router.post("/admin/login")
-def ica_admin_login(body: LoginBody):
-    if not body.username or not body.password:
-        raise HTTPException(status_code=400, detail="Username and password are required")
-
-    if not authenticate_admin(body.username, body.password):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-
-    response = JSONResponse({"success": True})
-    set_admin_cookie(response, ICA_ADMIN_COOKIE, body.username)
-    return response
-
-
-@router.get("/admin/check")
-def ica_admin_check(username: str = Depends(require_ica_admin)):
-    return {"authenticated": True, "username": username}
-
-
-@router.post("/admin/logout")
-def ica_admin_logout():
-    response = JSONResponse({"success": True})
-    response.delete_cookie(ICA_ADMIN_COOKIE, path="/")
-    return response
 
 
 # ---------------------------------------------------------------------------

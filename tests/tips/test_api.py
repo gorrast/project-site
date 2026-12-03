@@ -1,17 +1,18 @@
 """The admin API against the real schema. Only the Supabase client is swapped out."""
 
-import hashlib
+import base64
 import io
+import json
 import os
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
-os.environ.setdefault("ADMIN_SESSION_SECRET", "test-secret")
+os.environ.setdefault("NEXT_PUBLIC_SUPABASE_URL", "https://abcdef.supabase.co")
 
 from api.index import app  # noqa: E402
-from api.tips import TIPS_ADMIN_COOKIE, router  # noqa: E402
+from api.tips import router  # noqa: E402
 from scripts.tips.seed import seed  # noqa: E402
 from tests.tips.harness import Client, TipsTestCase  # noqa: E402
 from tests.tips.test_seed import TEST2023  # noqa: E402
@@ -19,26 +20,38 @@ from tests.tips.test_seed import TEST2023  # noqa: E402
 A = "/api/tips/admin"
 
 
+def token(*roles, aal="aal1", sub="00000000-0000-0000-0000-0000000000aa", **extra):
+    return json.dumps({"sub": sub, "email": "admin@example.com", "aal": aal, "app_metadata": {"roles": list(roles)}, **extra})
+
+
+def fake_claims(token):
+    if token == "forged":
+        raise ValueError("bad signature")
+    return json.loads(token) if token.startswith("{") else {"sub": token, "aal": "aal1", "app_metadata": {}}
+
+
 class ApiTestCase(TipsTestCase):
     def setUp(self):
         super().setUp()
-        for target, role in (("api.tips.admin_client", "service_role"), ("api.admin_auth.admin_client", "service_role"),
+        for target, role in (("api.tips.admin_client", "service_role"),
                              ("api.tips.anon_client", "anon")):
             p = patch(target, lambda role=role: Client(self.uri, role))
             p.start()
             self.addCleanup(p.stop)
-        # In these tests the access token is simply the user id.
-        p = patch("api.tips.user_client", lambda token, schema: Client(self.uri, "authenticated", token).schema(schema))
+        # In these tests a token is its claims as JSON, or a bare user id; "forged" never verifies.
+        p = patch("api.tips.user_client", lambda token, schema: Client(self.uri, "authenticated", fake_claims(token)["sub"]).schema(schema))
         p.start()
         self.addCleanup(p.stop)
-        self.pg.execute("insert into admin_credentials values ('hugo', %s, 'salt')", (hashlib.sha256(b"saltpw").hexdigest(),))
-        # https, or the Secure cookie is never sent back
+        p = patch("api.admin_auth.verify_claims", fake_claims)
+        p.start()
+        self.addCleanup(p.stop)
         self.http = TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
         self.tid, self.code = seed(self.service, TEST2023)
         self.pg.execute("update tips.tournaments set status = 'active'")
 
-    def login(self):
-        self.assertEqual(self.http.post(f"{A}/login", json={"username": "hugo", "password": "pw"}).status_code, 200)
+    def login(self, *roles, aal="aal2"):
+        """Every request from now on carries a session with these roles (god by default)."""
+        self.http.headers["Authorization"] = "Bearer " + token(*(roles or ("god",)), aal=aal)
 
     def match(self, no):
         return self.service.table("matches").select("*").eq("match_no", no).execute().data[0]
@@ -64,26 +77,56 @@ class ApiTestCase(TipsTestCase):
 
 
 class AuthTest(ApiTestCase):
-    def test_every_admin_route_needs_the_tips_cookie(self):
+    def routes(self):
         routes = [(m, r.path) for r in router.routes if r.path.startswith(A) for m in r.methods]
-        open_ = {f"{A}/login", f"{A}/logout"}
-        self.assertGreater(len(routes), 10)
-        for cookie in (None, "admin_session", "ica_admin_session", TIPS_ADMIN_COOKIE):
-            self.http.cookies.clear()
-            if cookie:
-                self.http.cookies.set(cookie, "e30.forged")
-            for method, path in routes:
-                if path not in open_:
-                    url = path.format(slug="test2023", match_id=1, team_id=1, question_key="x", user_id="00000000-0000-0000-0000-000000000000")
-                    self.refused(self.http.request(method, url, json={}), 401)
+        self.assertGreater(len(routes), 7)
+        ids = dict(slug="test2023", match_id=1, team_id=1, question_key="x", user_id="00000000-0000-0000-0000-000000000000")
+        return [(m, p.format(**ids)) for m, p in routes]
 
-    def test_login(self):
-        self.refused(self.http.post(f"{A}/login", json={"username": "hugo", "password": "nope"}), 401)
-        self.refused(self.http.post(f"{A}/login", json={"username": "nobody", "password": "pw"}), 401)
-        self.login()
-        self.assertTrue(self.ok(self.http.get(f"{A}/check"))["authenticated"])
-        self.http.post(f"{A}/logout")
-        self.refused(self.http.get(f"{A}/check"), 401)
+    def test_every_admin_route_needs_tips_admin_or_god_with_two_steps(self):
+        cases = {
+            None: 401,
+            "forged": 401,
+            token(): 403,
+            token("kivra_admin"): 403,
+            token("god", aal="aal1"): 403,  # god only with a two-step login
+            token(user_metadata={"roles": ["tips_admin"]}): 403,  # users can edit user_metadata
+        }
+        for auth, status in cases.items():
+            headers = {"Authorization": f"Bearer {auth}"} if auth else {}
+            for method, url in self.routes():
+                self.refused(self.http.request(method, url, json={}, headers=headers), status)
+
+    def test_tips_admin_and_god_get_in(self):
+        for auth in (token("tips_admin"), token("god", aal="aal2"), token("tips_admin", "kivra_admin")):
+            self.ok(self.http.get(f"{A}/test2023", headers={"Authorization": f"Bearer {auth}"}))
+        self.refused(self.http.get(f"{A}/test2023", headers={"Authorization": f"Bearer {token('god', 'tips_admin', aal='aal1')}"}), 403)
+
+    def test_session_cookie_from_the_browser_client(self):
+        value = "base64-" + base64.urlsafe_b64encode(json.dumps({"access_token": token("tips_admin")}).encode()).decode().rstrip("=")
+        self.http.cookies.set("sb-abcdef-auth-token", value)
+        self.ok(self.http.get(f"{A}/test2023"))
+        self.http.cookies.clear()
+        self.http.cookies.set("sb-abcdef-auth-token.0", value[:20])
+        self.http.cookies.set("sb-abcdef-auth-token.1", value[20:])
+        self.ok(self.http.get(f"{A}/test2023"))
+        self.http.cookies.clear()
+        self.http.cookies.set("sb-abcdef-auth-token", "base64-garbage")
+        self.refused(self.http.get(f"{A}/test2023"), 401)
+
+    def test_other_areas_have_their_own_roles(self):
+        for target in ("api.index.admin_client", "api.ica_tracking.admin_client"):
+            p = patch(target, lambda: Client(self.uri, "service_role"))
+            p.start()
+            self.addCleanup(p.stop)
+        for url, own in (("/api/bluebaycup/admin/players", None), ("/api/ica-tracking/months", "kivra_admin")):
+            self.refused(self.http.get(url), 401)
+            self.refused(self.http.get(url, headers={"Authorization": f"Bearer {token('tips_admin')}"}), 403)
+            if own:
+                response = self.http.get(url, headers={"Authorization": f"Bearer {token(own)}"})
+                self.assertNotIn(response.status_code, (401, 403), url)
+            response = self.http.get(url, headers={"Authorization": f"Bearer {token('god', aal='aal2')}"})
+            self.assertNotIn(response.status_code, (401, 403), url)
 
 
 class ResultsTest(ApiTestCase):
