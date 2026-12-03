@@ -33,7 +33,7 @@ uv run scripts/tips/seed.py wwc2027     # prints the join code
 uv run scripts/tips/seed.py test2023    # optional, for the rehearsal in step 6
 ```
 
-Both start as drafts, hidden from players. `https://wigh.nu/tips/wwc2027/admin` (the same login as Blue Bay Cup) sets the status, join code, deadline, results and bonus answers.
+Both start as drafts, hidden from players. `https://wigh.nu/tips/wwc2027/admin` (an account with the `tips_admin` or `god` role, see step 7) sets the status, join code, deadline, results and bonus answers.
 
 **The 2027 file holds dummy data:** real dates and bracket, but placeholder teams (everyone except Brazil), rankings and kickoff times. After the draw on 11 December, edit `scripts/tips/data/wwc2027.json` and run the seed again. For each team, set the real code, names, `fifa_rank` and `external_refs.fifa_points`, change the matches to the new code, and add `"replaces": "B2"` with the placeholder's code. Do the same in February for the last three. The results sync finds teams by FIFA code, so the code must match ESPN's (`external_refs.espn` overrides it). If the odds API spells a name differently, set `external_refs.odds`.
 
@@ -66,6 +66,28 @@ delete from tips.matches where tournament_id = (select id from tips.tournaments 
 delete from tips.tournaments where slug = 'test2023';
 commit;
 ```
+
+## 7. Admin accounts
+
+Every admin page (Blue Bay Cup, Food Expenses, tips) signs in with a Supabase Auth account. Access comes from roles in the account's `app_metadata`, which only the service key can change:
+
+| Role | Opens |
+|---|---|
+| `god` | Everything, but only after a two-step login with an authenticator app |
+| `tips_admin` | The tips admin panel |
+| `kivra_admin` | Food Expenses |
+
+Blue Bay Cup admin has no role of its own: god only.
+
+1. **Authentication → Multi-Factor:** check that "TOTP (App Authenticator)" is enabled.
+2. Give your account its role in the SQL editor (any existing account works, also one made through /tips sign-up):
+   ```sql
+   update auth.users set raw_app_meta_data = raw_app_meta_data || '{"roles": ["god"]}'
+   where email = 'you@example.com';
+   ```
+   Several roles: `'{"roles": ["tips_admin", "kivra_admin"]}'`. To take a role away, write the list without it.
+3. Sign out and in again on the admin page: a role change reaches the browser with the next login (or within the hour, when the session refreshes). The first god sign-in shows a QR code for the authenticator app.
+4. After deploying, and after signing in on all three admin pages: run `docs/schemas/drop-admin-credentials.sql` and delete `ADMIN_SESSION_SECRET` in Vercel.
 
 ## Running the tests
 

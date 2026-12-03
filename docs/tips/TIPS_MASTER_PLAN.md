@@ -26,7 +26,7 @@ The work is split in two stages:
 | G | Language | English only (changed 3 December 2026). Swedish, if added later, goes through an i18n library, not extra database columns. |
 | H | Last match with 4+ goals | Kept, as a **choice** question (final / bronze match / a semi-final / a quarter-final / earlier or none), exact match, like the spreadsheet. In Stage 2 it is simulated with one historical base rate per knockout match, so it needs no scoreline model. |
 | I | Bonus definitions | Texts and hints stay in code (`lib/tournaments/<slug>/bonusQuestions.ts`). **Answer type, tolerance, active flag and correct answer live in the database** (`tips.bonus_questions`), because the SQL scoring views (decision 14) and the Python simulation both need them. This merges the planned `tournament_bonus_answers` table into one. |
-| J | API placement | Player-facing reads and writes go straight from the browser to Supabase with the user's session, so RLS is the enforcement. Admin actions go through the existing FastAPI app with the shared admin cookie pattern. |
+| J | API placement | Player-facing reads and writes go straight from the browser to Supabase with the user's session, so RLS is the enforcement. Admin actions go through the existing FastAPI app; since 3 December 2026 they need a Supabase Auth account with the `tips_admin` role (or `god` with a two-step login), see `api/admin_auth.py`. |
 
 ### 2.2 Assumptions (say so if any is wrong)
 
@@ -75,7 +75,7 @@ Routes and tabs (1 to 5), Supabase Auth with email, display name, password and v
 ```
 Browser ── supabase-js (user session, RLS) ──► Supabase  schema `tips`
    │                                               ▲   ▲
-   └── /api/tips/admin/* ─► FastAPI (admin cookie, service key)
+   └── /api/tips/admin/* ─► FastAPI (tips_admin role, service key)
                                                        │
 GitHub Actions ── scripts/tips/*.py (service key) ─────┘   results sync, Stage 2 simulation
 Vercel cron (daily) ─► /api/tips/keepalive                 keeps Supabase awake
@@ -493,7 +493,7 @@ app/tips/[slug]/predictions/page.tsx   account required
 app/tips/[slug]/status/page.tsx        public; groups / bracket toggle
 app/tips/[slug]/leaderboard/page.tsx   public
 app/tips/[slug]/social/page.tsx        account required
-app/tips/[slug]/admin/page.tsx         shared admin login
+app/tips/[slug]/admin/page.tsx         admin panel behind the tips_admin role
 ```
 
 `components/tips/`
@@ -663,7 +663,7 @@ Today is 15 November 2026.
 | **S2-M1 Simulation** | June 2027, may slip into the tournament | Odds fetch and cache, model, simulator with parity gate, workflow. |
 | **S2-M2 Analysis UI** | after S2-M1 | Win % column, chart, "recalculate now". |
 | **Archive** | late July 2027 | Enter bonus answers, archive, store the export privately. |
-| **Later: admin auth** | after the archive | Admin logins move from `admin_credentials` to Supabase Auth accounts with a role per area in `app_metadata` (`tips_admin` here). Blue Bay Cup and Food Expenses move first (issue #20); the tips admin follows, then the table and `ADMIN_SESSION_SECRET` are dropped. |
+| **Admin auth** | done 3 December 2026 | Admin logins moved from `admin_credentials` to Supabase Auth roles in `app_metadata`: `god` (everything, two-step login), `tips_admin`, `kivra_admin` (issue #20). The table and `ADMIN_SESSION_SECRET` go after deploy (SETUP step 7). |
 
 Social sits last in Stage 1 because nothing depends on it; it can also land during the tournament.
 

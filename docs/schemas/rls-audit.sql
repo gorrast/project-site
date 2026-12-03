@@ -4,10 +4,10 @@
 
 -- 1. Tables without row level security that either role holds a grant on.
 --    Anything listed here is fully open to whoever the grant names.
---    admin_credentials must NOT appear. If it does:
+--    admin_credentials (until docs/schemas/drop-admin-credentials.sql removes it) must NOT appear.
+--    If it does:
 --      alter table public.admin_credentials enable row level security;
 --      revoke all on public.admin_credentials from anon, authenticated;
---    (admin_auth.py reads it with the service key, so nothing breaks.)
 select n.nspname as schema, c.relname as "table",
        string_agg(distinct g.grantee || ': ' || g.privilege_type, ', ') as open_to
 from pg_class c

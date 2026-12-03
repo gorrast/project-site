@@ -19,7 +19,7 @@ A tracker for a private Fantasy Premier League mini-league: season standings, mu
 
 - **Stack:** Next.js frontend, FastAPI backend, Supabase, daily GitHub Actions sync from the FPL API.
 - **Frontend:** `components/bluebaycup/`, `app/bluebaycup/` (incl. `admin/`)
-- **API:** `/api/bluebaycup/*` in `api/index.py`; admin login in `api/admin_auth.py`
+- **API:** `/api/bluebaycup/*` in `api/index.py`; admin access by Supabase Auth role in `api/admin_auth.py`
 - **Data sync:** `scripts/bluebaycup_update.py`, run by `.github/workflows/bluebaycup-update.yml`
 - **Schema:** `lib/supabase/database_schema.png`
 
