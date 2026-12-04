@@ -46,8 +46,7 @@ function Sections({ layout, setLayout, matches, stages, bonus }: {
   setLayout: (next: Layout) => void
   matches: ReactNode
   stages: ReactNode
-  /** left out once predictions are locked */
-  bonus?: ReactNode
+  bonus: ReactNode
 }) {
   const { t } = useT()
   const { locked } = useTournament()
@@ -66,7 +65,7 @@ function Sections({ layout, setLayout, matches, stages, bonus }: {
         {matches}
       </section>
       <section><SectionHeading title={t('stagePicks')} caption={t('stagePicksCaption')} />{stages}</section>
-      {bonus && <section><SectionHeading title={t('bonusPicks')} caption={t('bonusCaption')} />{bonus}</section>}
+      <section><SectionHeading title={t('bonusPicks')} caption={t('bonusCaption')} />{bonus}</section>
     </div>
   )
 }
@@ -214,6 +213,7 @@ function Viewer() {
             setLayout={setLayout}
             matches={<MatchPicks layout={layout} picks={shown.data.picks} points={shown.data.points} split={split.data} />}
             stages={<StagePicks picks={shown.data.picks} points={shown.data.points} split={split.data} />}
+            bonus={<BonusPicks picks={shown.data.picks} points={shown.data.points} />}
           />
         </>
       )}

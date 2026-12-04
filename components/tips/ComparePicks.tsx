@@ -4,7 +4,9 @@ import { SectionHeading } from '@/components/SectionHeading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useT, type TextKey } from '@/lib/tips/text'
 import type { Match, MatchPick, Picks } from '@/lib/tips/types'
+import { bonusText } from '@/lib/tournaments'
 import { cn } from '@/lib/utils'
+import { useAnswerText } from './BonusPicks'
 import { outcome } from './MatchPicks'
 import { useTournament } from './TournamentShell'
 import { CARD } from './ui'
@@ -16,10 +18,11 @@ interface Side {
 
 const HEAD = 'max-w-24 truncate sm:max-w-40'
 
-/** Two players' picks side by side: the group matches where they differ, then the knockout stages. */
+/** Two players' picks side by side: the group matches where they differ, then stages and bonus answers. */
 export function ComparePicks({ a, b }: { a: Side; b: Side }) {
   const { t } = useT()
-  const { matches, stages, teamById } = useTournament()
+  const { tournament, matches, stages, questions, teamById } = useTournament()
+  const { given } = useAnswerText()
   const name = (id: number | null) => (id === null ? '?' : teamById.get(id)?.name ?? '?')
   const group = matches.filter(m => m.stage === 'group')
   const differ = group.filter(m => a.picks.matches[m.id] !== b.picks.matches[m.id])
@@ -99,6 +102,29 @@ export function ComparePicks({ a, b }: { a: Side; b: Side }) {
         </div>
       </section>
 
+      <section>
+        <SectionHeading title={t('bonusPicks')} />
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">{t('question')}</TableHead>
+                <TableHead className={HEAD}>{a.name}</TableHead>
+                <TableHead className={cn(HEAD, 'pr-5')}>{b.name}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {questions.filter(q => q.active).map(q => (
+                <TableRow key={q.question_key}>
+                  <TableCell className="pl-5 text-sm whitespace-normal">{bonusText(tournament.slug, q.question_key).text}</TableCell>
+                  <TableCell className="font-mono text-[13px]">{given(q, a.picks.bonus[q.question_key]) ?? '–'}</TableCell>
+                  <TableCell className="pr-5 font-mono text-[13px]">{given(q, b.picks.bonus[q.question_key]) ?? '–'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
     </div>
   )
 }
