@@ -9,7 +9,7 @@ import { useT, type TextKey } from '@/lib/tips/text'
 import { CenterCard, cleanNames, CONTAINER, LoadState, NameFields, Notice } from './ui'
 
 // Sign-in pages, the email link page and the admin panel (its own login) stay open.
-const OPEN = /^\/tips\/(login|auth\/.*|[^/]+\/admin)$/
+const OPEN = /^\/tips\/(login|auth\/.*|admin(\/[^/]+)?)$/
 
 /** For an account made outside /tips sign-up: the profile the rest of tips needs. */
 function ProfileSetup({ userId, onDone }: { userId: string; onDone: () => void }) {

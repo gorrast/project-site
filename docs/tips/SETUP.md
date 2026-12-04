@@ -33,7 +33,7 @@ uv run scripts/tips/seed.py wwc2027     # prints the join code
 uv run scripts/tips/seed.py test2023    # optional, for the rehearsal in step 6
 ```
 
-Both start as drafts, hidden from players. `https://wigh.nu/tips/wwc2027/admin` (an account with the `tips_admin` or `god` role, see step 7) sets the status, join code, deadline, results and bonus answers.
+Both start as drafts, hidden from players. `https://wigh.nu/tips/admin` (an account with the `tips_admin` or `god` role, see step 7) lists every tournament and account; ban or delete accounts there, and open a tournament to set its status, join code, deadline, results and bonus answers.
 
 **The 2027 file holds dummy data:** real dates and bracket, but placeholder teams (everyone except Brazil), rankings and kickoff times. After the draw on 11 December, edit `scripts/tips/data/wwc2027.json` and run the seed again. For each team, set the real code, names, `fifa_rank` and `external_refs.fifa_points`, change the matches to the new code, and add `"replaces": "B2"` with the placeholder's code. Do the same in February for the last three. The results sync finds teams by FIFA code, so the code must match ESPN's (`external_refs.espn` overrides it). If the odds API spells a name differently, set `external_refs.odds`.
 

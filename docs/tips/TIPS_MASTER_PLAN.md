@@ -493,7 +493,8 @@ app/tips/[slug]/predictions/page.tsx   account required
 app/tips/[slug]/status/page.tsx        groups / bracket toggle (every /tips page needs a sign-in)
 app/tips/[slug]/leaderboard/page.tsx   names need a sign-in
 app/tips/[slug]/social/page.tsx        account required
-app/tips/[slug]/admin/page.tsx         admin panel behind the tips_admin role
+app/tips/admin/page.tsx                admin overview: tournaments, accounts (ban, delete); tips_admin role
+app/tips/admin/[slug]/page.tsx         one tournament's admin panel
 ```
 
 `components/tips/`

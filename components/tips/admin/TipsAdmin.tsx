@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { AdminGate, type AdminAccount } from '@/components/AdminGate'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
@@ -34,6 +35,7 @@ function Panel({ slug, account }: { slug: string; account: AdminAccount }) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4 pt-[clamp(24px,5vw,48px)] pb-7">
         <div>
+          <Link href="/tips/admin" className="mb-3 inline-block text-sm text-ink-2 hover:text-ink">← Admin overview</Link>
           <div className="mb-1.5 font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase">Admin · {data.tournament.status}{data.locked && data.tournament.status === 'active' ? ' · locked' : ''}</div>
           <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.02em]">{data.tournament.name}</h1>
         </div>

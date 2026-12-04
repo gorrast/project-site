@@ -29,9 +29,7 @@ export function TournamentShell({ slug, children }: { slug: string; children: Re
   const { t, longDate } = useT()
   const pathname = usePathname()
   const base = `/tips/${slug}`
-  const isAdmin = pathname === `${base}/admin`
-  // The admin page loads its own data: a draft is invisible to the browser's Supabase session.
-  const { data, failed, reload } = useLoad(isAdmin ? null : slug, () => fetchTournament(slug))
+  const { data, failed, reload } = useLoad(slug, () => fetchTournament(slug))
   const passed = usePassed(data?.tournament.prediction_deadline)
   const value = useMemo(() => {
     if (!data) return null
@@ -43,7 +41,6 @@ export function TournamentShell({ slug, children }: { slug: string; children: Re
     }
   }, [data, passed, reload])
 
-  if (isAdmin) return <div className={cn(CONTAINER, 'pb-[120px]')}>{children}</div>
   if (data === null) return <div className={cn(CONTAINER, 'py-12 text-sm text-ink-2')}>{t('notFound')}</div>
   if (!value) return <div className={CONTAINER}><LoadState failed={failed} reload={reload} /></div>
 

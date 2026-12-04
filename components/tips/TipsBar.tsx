@@ -30,6 +30,8 @@ export function TipsBar() {
         <>
           {nav('/tips', t('home'))}
           {nav('/tips/stats', t('career'))}
+          {/* Only a shortcut: the admin page and its API check the role themselves. */}
+          {['tips_admin', 'god'].some(r => (session.user.app_metadata?.roles ?? []).includes(r)) && nav('/tips/admin', t('admin'))}
           <span className="flex-1" />
           {nav('/tips/account', t('account'))}
           <button type="button" onClick={signOut} className={cn(link, 'cursor-pointer')}>{t('signOut')}</button>
