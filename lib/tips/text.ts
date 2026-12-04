@@ -120,6 +120,8 @@ const dict = {
   searchTeam: 'Select team',
   showPlayer: 'Show predictions from',
   correctAnswer: 'Correct answer: {answer}',
+  bonusSoFar: 'So far: {answer}',
+  bonusSettled: 'From the results: {answer}. It scores once the admin confirms it.',
   notScored: 'This question does not count.',
   pointsSuffix: 'p',
   medalBonus: 'Medal bonus',

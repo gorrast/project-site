@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useT } from '@/lib/tips/text'
 import type { BonusAnswer, BonusQuestion, Picks, Points } from '@/lib/tips/types'
+import { bonusFact } from '@/lib/tips/bonusFacts'
 import { bonusText } from '@/lib/tournaments'
 import { PointsMark } from './PointsMark'
 import { useTournament } from './TournamentShell'
@@ -62,8 +63,20 @@ export function BonusPicks({ picks, points, onAnswer }: {
   onAnswer?: (key: string, answer: BonusAnswer | null) => void
 }) {
   const { t } = useT()
-  const { tournament, questions, teams } = useTournament()
+  const { tournament, questions, teams, matches } = useTournament()
   const { show, given: givenText } = useAnswerText()
+
+  /** The answer the results give so far, while no correct answer has been entered. */
+  const soFar = (q: BonusQuestion) => {
+    const fact = bonusFact(q.question_key, matches, teams)
+    if (!fact || fact.kind !== q.answer_type) return null
+    const answer = show(q, {
+      n: fact.kind === 'number' ? fact.value : null,
+      teams: fact.kind === 'team' ? fact.value : null,
+      choices: fact.kind === 'choice' ? [fact.value] : null,
+    })
+    return answer && t(fact.settled ? 'bonusSettled' : 'bonusSoFar', { answer })
+  }
 
   const editor = (q: BonusQuestion, id: string) => {
     const answer = picks.bonus[q.question_key]
@@ -115,7 +128,7 @@ export function BonusPicks({ picks, points, onAnswer }: {
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                 <span className="font-mono text-sm">{given ?? '–'}</span>
                 <span className="flex items-center gap-4 text-[13px] text-ink-3">
-                  {!q.active ? t('notScored') : correct && t('correctAnswer', { answer: correct })}
+                  {!q.active ? t('notScored') : correct ? t('correctAnswer', { answer: correct }) : soFar(q)}
                   {q.active && <PointsMark value={correct ? points?.bonus[q.question_key] ?? 0 : undefined} />}
                 </span>
               </div>
