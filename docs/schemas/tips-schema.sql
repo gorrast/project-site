@@ -422,7 +422,11 @@ create view tips.v_bonus_points with (security_invoker = true) as
   join tips.bonus_questions q using (tournament_id, question_key)
   join tips.v_n n             using (tournament_id)
   where q.active
-    and coalesce(q.correct_number::text, q.correct_teams::text, q.correct_choices::text) is not null;
+    and coalesce(q.correct_number::text, q.correct_teams::text, q.correct_choices::text) is not null
+    -- The results sync keeps the top scorer's goals up to date; the count is provisional until the
+    -- final is played. Same rule in scripts/tips/model.py and lib/tips/bonusFacts.ts.
+    and (q.question_key <> 'top_scorer_goals' or exists (
+      select 1 from tips.matches f where f.tournament_id = b.tournament_id and f.stage = 'final' and f.home_score is not null));
 
 -- (d) Medal bonus, assumption 1
 create view tips.v_medal_points with (security_invoker = true) as

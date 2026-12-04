@@ -1,8 +1,16 @@
 import type { Match } from './types'
 
+/** The top scorer's goals: the results sync keeps the running count in the answer, which only counts
+ *  once the final is played. Same rule in tips.v_bonus_points and scripts/tips/model.py. */
+export const RUNNING_COUNT = 'top_scorer_goals'
+
+export const isProvisional = (key: string, matches: Match[]) =>
+  key === RUNNING_COUNT && !matches.some(m => m.stage === 'final' && m.home_score !== null)
+
 /** What a bonus question's answer is from the results entered so far. `settled` = no later result can
  *  change it. The keys are the ones the tournaments use (lib/tournaments); others give null, as does
- *  the top scorer's goals, since nobody records who scored. scripts/tips/model.py simulates the same. */
+ *  the top scorer's goals, which the sync writes straight into the answer. scripts/tips/model.py
+ *  simulates the same. */
 export type Fact =
   | { kind: 'number'; value: number; settled: boolean }
   | { kind: 'team'; value: number[]; settled: boolean }

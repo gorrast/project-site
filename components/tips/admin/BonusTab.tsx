@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { BonusQuestion } from '@/lib/tips/types'
-import { bonusFact } from '@/lib/tips/bonusFacts'
+import { bonusFact, RUNNING_COUNT } from '@/lib/tips/bonusFacts'
 import { bonusText } from '@/lib/tournaments'
 import { call, type AdminTabProps } from './api'
 import { useAction } from './useAction'
@@ -36,6 +36,11 @@ function Question({ q, slug, data, reload }: { q: BonusQuestion } & AdminTabProp
         <span className={q.active ? 'font-medium' : 'font-medium text-ink-3 line-through'}>{text}</span>
         <Button variant="ghost" size="xs" disabled={busy} onClick={() => put({ active: !q.active })}>{q.active ? 'Drop this question' : 'Use this question'}</Button>
       </div>
+      {q.question_key === RUNNING_COUNT && (
+        <p className="max-w-[640px] text-[13px] text-ink-3">
+          The results sync keeps this at the top scorer’s goals so far, from the scorers it reads with each result (not for results entered by hand). It scores only once the final has been played. A value saved here is replaced on the sync’s next run.
+        </p>
+      )}
       {q.answer_type === 'number' ? (
         <Input aria-label={text} inputMode="decimal" className="max-w-32" value={value} onChange={e => setValue(e.target.value)} />
       ) : (
@@ -107,7 +112,7 @@ function FromResults(props: AdminTabProps) {
         {note}
       </div>
       <p className="max-w-[640px] text-[13px] text-ink-3">
-        Takes every answer the results have settled, for questions that can be worked out from them. The top scorer’s goals is always typed in by hand. Press it again after correcting a result.
+        Takes every answer the results have settled, for questions that can be worked out from them. The top scorer’s goals is kept up to date by the results sync instead. Press it again after correcting a result.
       </p>
       {open && (open.length === 0 ? (
         <p role="status" className="text-sm text-ink-2">Nothing to fill in: no settled answer differs from what is saved.</p>

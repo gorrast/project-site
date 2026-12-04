@@ -180,7 +180,9 @@ class Model:
             if key == "top_scoring_team":
                 return final_goals == final_goals.max(axis=1, keepdims=True)
             if key == "top_scorer_goals":
-                return rng.choice(np.array(self.base.top_scorer, dtype=float), size)
+                # The sync keeps the count so far in the answer: the final total is at least that.
+                so_far = next((q["correct_number"] for q in self.data["bonus"] if q["question_key"] == key), None)
+                return np.maximum(rng.choice(np.array(self.base.top_scorer, dtype=float), size), float(so_far or 0))
             if key == "late_decided_matches":
                 return sum(bool(m["late_decided"]) for m in done) + rng.binomial(len(unplayed), self.base.late_decided, size).astype(float)
             if key == "group_matches_5plus_goals":
@@ -206,7 +208,7 @@ class Model:
         for q in self.data["bonus"]:
             if not q["active"]:
                 continue
-            answer = real_answer(q, self.team_index, size)
+            answer = None if provisional(q, self.matches) else real_answer(q, self.team_index, size)
             if answer is None:
                 answer = simulated(q["question_key"])
             if answer is None:
@@ -214,6 +216,11 @@ class Model:
             else:
                 answers[q["question_key"]] = answer
         return answers
+
+
+def provisional(q: dict, matches: list[dict]) -> bool:
+    """The top scorer's goals is a running count until the final is played (tips.v_bonus_points)."""
+    return q["question_key"] == "top_scorer_goals" and not any(m["stage"] == "final" and m["home_score"] is not None for m in matches)
 
 
 def real_answer(q: dict, team_index: dict, size: int):
@@ -247,5 +254,5 @@ def facts(data: dict, team_index: dict) -> tuple[np.ndarray, dict, dict]:
         side = winner_side(m) if top in reached else None
         if side:
             reached[top][0, team_index[ids[side == "away"]]] = True
-    answers = {q["question_key"]: real_answer(q, team_index, 1) for q in data["bonus"] if q["active"]}
+    answers = {q["question_key"]: real_answer(q, team_index, 1) for q in data["bonus"] if q["active"] and not provisional(q, data["matches"])}
     return outcomes, reached, {k: v for k, v in answers.items() if v is not None}

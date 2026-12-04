@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from scripts.tips.seed import seed
-from scripts.tips.sync_results import due_matches, espn_day, find_match, match_patch, parse_event
+from scripts.tips.sync_results import due_matches, espn_day, find_match, match_patch, parse_event, top_scorer_goals
 from scripts.tips.sync_results import run as run_sync
 from tests.tips.harness import TipsTestCase
 from tests.tips.test_seed import TEST2023
@@ -56,6 +56,25 @@ class ParseTest(unittest.TestCase):
         event["competitions"][0]["details"][0]["clock"]["displayValue"] = ""
         self.assertIsNone(parse_event(event)["late_decided"])
         self.assertEqual(parse_event(event)["score"], {"home": 1, "away": 0})
+
+    def test_scorers(self):
+        # Every goal is either a named scorer's or an own goal, and own goals count for nobody.
+        for name, e in BY_NAME.items():
+            event = parse_event(e)
+            own = sum(1 for d in e["competitions"][0].get("details", []) if d.get("scoringPlay") and d.get("ownGoal") and not d.get("shootout"))
+            self.assertEqual(sum(x["goals"] for x in event["scorers"].values()) + own, sum(event["score"].values()), name)
+        mixed = parse_event(BY_NAME["Morocco at Germany"])  # 6-0 with two own goals
+        self.assertEqual(sum(x["goals"] for x in mixed["scorers"].values()), 4)
+        shootout = parse_event(BY_NAME["United States at Sweden"])  # 0-0, then penalties
+        self.assertEqual(shootout["scorers"], {})
+        unnamed = copy.deepcopy(BY_NAME["Argentina at Italy"])
+        del unnamed["competitions"][0]["details"][0]["athletesInvolved"]
+        self.assertIsNone(parse_event(unnamed)["scorers"])
+
+    def test_top_scorer_adds_up_across_matches(self):
+        m = lambda *scorers: {"external_refs": {"scorers": [{"id": i, "goals": g} for i, g in scorers]}}
+        self.assertEqual(top_scorer_goals([m(("a", 2), ("b", 1)), m(("b", 2)), {"external_refs": {}}]), 3)
+        self.assertEqual(top_scorer_goals([]), 0)
 
     def test_unfinished_matches_have_no_result(self):
         for name, completed in (("STATUS_SECOND_HALF", False), ("STATUS_POSTPONED", True), ("STATUS_ABANDONED", True)):
@@ -173,6 +192,11 @@ class ReplayTest(TipsTestCase):
         # 164 goals were scored at the 2023 tournament
         self.assertEqual(one("select sum(home_score + away_score) from tips.matches"), (164,))
         self.assertEqual(one("select home_score, away_score, home_pens, away_pens from tips.matches where match_no = 52"), (0, 0, 5, 4))
+        # Hinata Miyazawa (Japan) was the 2023 top scorer with 5
+        self.assertEqual(one("select correct_number from tips.bonus_questions where question_key = 'top_scorer_goals'"), (5,))
+        leader = one("""select s->>'name', sum((s->>'goals')::int) from tips.matches, jsonb_array_elements(external_refs->'scorers') s
+                        group by 1 order by 2 desc limit 1""")
+        self.assertEqual(leader, ("Hinata Miyazawa", 5))
 
     def test_full_tournament(self):
         lines = self.replay()
@@ -187,6 +211,21 @@ class ReplayTest(TipsTestCase):
         self.pg.execute("update tips.matches set external_refs = '{}'")
         self.pg.execute("update tips.tournament_teams set external_refs = '{}'")
         self.check_final_state(self.replay())
+
+    def test_top_scorer_is_kept_up_to_date(self):
+        now = datetime(2023, 7, 27, tzinfo=UTC)
+        for hours in range(24 * 7, -1, -6):
+            at = now - timedelta(hours=hours)
+            run(self.service, at, self.fetch_at(at))
+        early = self.pg.execute("select correct_number from tips.bonus_questions where question_key = 'top_scorer_goals'").fetchone()[0]
+        self.assertTrue(0 < early < 5, early)
+
+    def test_hand_entered_results_have_no_scorers(self):
+        self.pg.execute("update tips.matches set home_score = 9, away_score = 8, result_locked = true where match_no = 1")
+        now = datetime(2023, 7, 22, tzinfo=UTC)
+        run(self.service, now, self.fetch_at(now))
+        self.assertEqual(self.pg.execute("select external_refs ? 'scorers' from tips.matches where match_no = 1").fetchone(), (False,))
+        self.assertEqual(self.pg.execute("select external_refs ? 'scorers' from tips.matches where match_no = 3").fetchone(), (True,))
 
     def test_round_of_16_is_filled_in_before_it_starts(self):
         now = datetime(2023, 8, 3, 20, tzinfo=UTC)

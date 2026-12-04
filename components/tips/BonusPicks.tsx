@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useT } from '@/lib/tips/text'
 import type { BonusAnswer, BonusQuestion, Picks, Points } from '@/lib/tips/types'
-import { bonusFact } from '@/lib/tips/bonusFacts'
+import { bonusFact, isProvisional } from '@/lib/tips/bonusFacts'
 import { bonusText } from '@/lib/tournaments'
 import { PointsMark } from './PointsMark'
 import { useTournament } from './TournamentShell'
@@ -68,6 +68,7 @@ export function BonusPicks({ picks, points, onAnswer }: {
 
   /** The answer the results give so far, while no correct answer has been entered. */
   const soFar = (q: BonusQuestion) => {
+    if (isProvisional(q.question_key, matches)) return q.correct_number === null ? null : t('bonusSoFar', { answer: String(q.correct_number) })
     const fact = bonusFact(q.question_key, matches, teams)
     if (!fact || fact.kind !== q.answer_type) return null
     const answer = show(q, {
@@ -118,7 +119,8 @@ export function BonusPicks({ picks, points, onAnswer }: {
         const { text, hint } = bonusText(tournament.slug, q.question_key)
         const id = `bonus-${q.question_key}`
         const answer = picks.bonus[q.question_key]
-        const correct = show(q, { n: q.correct_number, teams: q.correct_teams, choices: q.correct_choices })
+        // A running count is shown as "so far" and scores nothing yet.
+        const correct = isProvisional(q.question_key, matches) ? null : show(q, { n: q.correct_number, teams: q.correct_teams, choices: q.correct_choices })
         const given = givenText(q, answer)
         return (
           <div key={q.question_key} className={`flex flex-col gap-2 p-5 ${i ? 'border-t border-line' : ''}`}>

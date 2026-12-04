@@ -166,6 +166,21 @@ class ScoringTest(SchemaTestCase):
         self.assertEqual({n: r["medal_points"] for n, r in self.board(tid).items()},
                          {"Right": 3, "No champion": 0, "No bronze": 0, "No second": 0})
 
+    def test_top_scorer_scores_only_after_the_final(self):
+        tid, t = self.tournament()
+        ann = self.user("Ann")
+        self.join(ann)
+        self.question(tid, "top_scorer_goals", "number", 3, correct_number=5)
+        self.question(tid, "goals", "number", 3, correct_number=5)
+        for key in ("top_scorer_goals", "goals"):
+            self.bonus(tid, ann, key, answer_number=5)
+        final = self.match(tid, 1, "final", t["A"], t["D"])
+        self.deadline("mini", "-1 day")
+        bonus = lambda: self.board(tid)["Ann"]["bonus_points"]
+        self.assertEqual(bonus(), 0.75)  # N = 1: only "goals" counts, the running count does not
+        self.pg.execute("update tips.matches set home_score = 1, away_score = 0 where id = %s", (final,))
+        self.assertEqual(bonus(), 1.5)
+
     def test_ties_share_a_rank(self):
         tid, _ = self.tournament()
         m = self.match(tid, 1, "group", None, None, (0, 0))

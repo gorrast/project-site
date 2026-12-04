@@ -1,4 +1,5 @@
-"""Reads results from ESPN into tips.matches. Run by .github/workflows/tips-results-sync.yml.
+"""Reads results from ESPN into tips.matches, with each match's scorers, and keeps the top scorer's
+goals in the bonus answer. Run by .github/workflows/tips-results-sync.yml.
 
 Only looks at active tournaments whose predictions are locked, calls ESPN only when a result or a
 knockout pairing is due, and never touches a match with result_locked (entered by hand).
@@ -27,6 +28,7 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/scoreboard
 ESPN_STAGES = {"round-of-32": "r32", "round-of-16": "r16", "quarterfinals": "qf", "semifinals": "sf",
                "3rd-place": "bronze", "final": "final", "group-stage": "group"}
 KICKOFF_SLACK = timedelta(hours=3)
+TOP_SCORER = "top_scorer_goals"  # provisional until the final is played: tips.v_bonus_points, model.py, bonusFacts.ts
 
 
 def espn_day(kickoff: str) -> str:
@@ -55,9 +57,19 @@ def parse_event(event: dict) -> dict:
     sides = {c["homeAway"]: c for c in competition["competitors"]}
     ids = {sides[s]["team"]["id"]: s for s in ("home", "away")}
     goals, readable = [], True
+    # Scorers by ESPN athlete id. Own goals count for nobody; a goal without a named scorer makes the
+    # list incomplete, and then none is stored.
+    scorers: dict[str, dict] | None = {}
     for d in competition.get("details", []):
         if not d.get("scoringPlay") or d.get("shootout"):
             continue
+        athlete = (d.get("athletesInvolved") or [{}])[0]
+        if scorers is not None and not d.get("ownGoal"):
+            if athlete.get("id"):
+                entry = scorers.setdefault(athlete["id"], {"name": athlete.get("displayName", ""), "team": d["team"]["id"], "goals": 0})
+                entry["goals"] += 1
+            else:
+                scorers = None
         # ESPN lists an own goal under the team that got the goal. "90'+3'" is the 90th minute.
         minute = d["clock"]["displayValue"].split("'")[0]
         if not minute.isdigit() or d["team"]["id"] not in ids:
@@ -82,6 +94,7 @@ def parse_event(event: dict) -> dict:
         "score": score,
         "pens": {s: int(v) for s, v in pens.items()} if has_pens else None,
         "late_decided": late,
+        "scorers": scorers,
     }
 
 
@@ -128,9 +141,24 @@ def match_patch(event: dict, match: dict, teams: dict[str, int | None]) -> dict:
             result[f"{side}_score"] = event["score"][theirs[side]]
             result[f"{side}_pens"] = event["pens"][theirs[side]] if event["pens"] else None
         # A knockout match without a winner is a feed error; leave it for the next run or the admin.
+        if event["scorers"] is not None:
+            ours = {event["teams"][s]["id"]: teams[s] for s in ("home", "away")}
+            result["external_refs"] = {**match["external_refs"], "scorers": [
+                {"id": athlete, "name": x["name"], "team_id": ours.get(x["team"]), "goals": x["goals"]}
+                for athlete, x in sorted(event["scorers"].items())
+            ]}
         if match["stage"] == "group" or winner_side({**match, **result}):
             patch |= result | {"late_decided": event["late_decided"]}
     return patch
+
+
+def top_scorer_goals(matches: list[dict]) -> int:
+    """The most goals one player has from the scorers stored with each synced result."""
+    tally: dict[str, int] = {}
+    for m in matches:
+        for scorer in m["external_refs"].get("scorers") or []:
+            tally[scorer["id"]] = tally.get(scorer["id"], 0) + scorer["goals"]
+    return max(tally.values(), default=0)
 
 
 def describe(match: dict, names: dict[int, str]) -> str:
@@ -171,9 +199,17 @@ def sync_tournament(db, tournament: dict, now: datetime, fetch, record) -> None:
                     match.update(patch)
                     if "home_score" in patch:
                         record(describe(match, {t["id"]: t["name"] for t in teams.values()}))
+                        if event["scorers"] is None:
+                            gha("warning", f"No scorer list for {raw['name']}: the top scorer's goals may be too low")
         for target, side, team_id in advancing_teams(matches):
             db.table("matches").update({f"{side}_team_id": team_id}).eq("id", target["id"]).execute()
             target[f"{side}_team_id"] = team_id
+
+    # The running count goes into the answer. tips.v_bonus_points scores it only once the final is played.
+    goals = top_scorer_goals(matches)
+    question = db.table("bonus_questions").select("correct_number").eq("tournament_id", tid).eq("question_key", TOP_SCORER).execute().data
+    if goals and question and question[0]["correct_number"] != goals:
+        db.table("bonus_questions").update({"correct_number": goals}).eq("tournament_id", tid).eq("question_key", TOP_SCORER).execute()
 
 
 def run(db, now: datetime, fetch, record) -> None:
