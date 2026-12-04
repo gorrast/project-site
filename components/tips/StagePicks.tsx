@@ -4,9 +4,11 @@ import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import type { Split } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
+import { bracketPlan, type Slot } from '@/lib/tips/bracket'
 import { inconsistencies, predictedPoints } from '@/lib/tips/standings'
 import type { Picks, Points, Stage, StageConfig, Team } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
+import { useSourceLabel } from './Bracket'
 import { PointsMark } from './PointsMark'
 import { useTournament } from './TournamentShell'
 import { Notice } from './ui'
@@ -145,6 +147,14 @@ export function StagePicks({ picks, points, split, onChange }: {
       .map(team => ({ team, place: picked ? { rank: 1 + members.filter(x => pts(x) > pts(team)).length, pts: pts(team) } : undefined }))
   }
 
+  // Where each later pick sits in the bracket the player's own picks make. Guidance only.
+  const plan = onChange ? bracketPlan(tournament, stages, teams, matches, picks, predicted) : null
+  const source = useSourceLabel()
+  const sideName = (slot: Slot, i: 0 | 1) => {
+    const id = slot.sides[i]
+    return id === null ? source(i === 0 ? slot.feeder.home_source : slot.feeder.away_source) : name(id)
+  }
+
   const editor = (stage: StageConfig, index: number) => {
     const chosen = picks.stages[stage.stage] ?? []
     if (index === 0) {
@@ -171,6 +181,36 @@ export function StagePicks({ picks, points, split, onChange }: {
     // Teams picked for the round before come first in the suggestions.
     const suggested = [...teams.filter(x => previous.includes(x.id)).sort(byName), ...teams.filter(x => !previous.includes(x.id)).sort(byName)]
     const title = t(`title_${stage.stage}` as TextKey)
+    const slots = plan?.slots[stage.stage]
+    if (slots) {
+      return (
+        <ol className="flex max-w-96 flex-col gap-3">
+          {slots.map((slot, i) => {
+            const current = slot.team
+            const from = t('slotFrom', { a: sideName(slot, 0), b: sideName(slot, 1) })
+            // The two teams of the match this field's team comes from are suggested first.
+            const own = slot.sides.filter((id): id is number => id !== null)
+            const options = [...suggested.filter(x => own.includes(x.id)), ...suggested.filter(x => !own.includes(x.id))]
+            return (
+              // Keyed by the whole round: a saved pick can land in another field, and the one typed in must clear.
+              <li key={`${slot.key}:${current ?? ''}:${chosen.join(',')}`} className="flex items-start gap-3">
+                <span className="w-5 pt-7 text-right font-mono text-[13px] text-ink-3 tabular-nums">{i + 1}</span>
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span className="truncate text-xs text-ink-3">{from}</span>
+                  <TeamField
+                    label={`${title}: ${from}`}
+                    placeholder={t('searchTeam')}
+                    value={current === undefined ? undefined : teamById.get(current)}
+                    options={options.filter(x => x.id === current || !chosen.includes(x.id))}
+                    onCommit={id => onChange?.({ stage: stage.stage, remove: current, add: id })}
+                  />
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )
+    }
     return (
       <ol className="flex max-w-80 flex-col gap-2">
         {Array.from({ length: stage.slots }, (_, slot) => {
@@ -230,7 +270,8 @@ export function StagePicks({ picks, points, split, onChange }: {
 
   return (
     <div className="flex flex-col gap-4">
-      {onChange && warnings.length > 0 && (
+      {plan && <p className="max-w-[640px] text-[13px] text-ink-3">{t('bracketHint')}</p>}
+      {onChange && (warnings.length > 0 || (plan?.meetings.length ?? 0) > 0) && (
         <Notice kind="info">
           <p className="mb-1 font-medium">{t('warnTitle')}</p>
           <ul className="list-disc pl-5">
@@ -239,6 +280,11 @@ export function StagePicks({ picks, points, split, onChange }: {
                 {w.kind === 'bronze'
                   ? t('warnBronze', { team: name(w.teamId) })
                   : t('warnNotIn', { team: name(w.teamId), stage: t(w.stage), previous: t(w.previous) })}
+              </li>
+            ))}
+            {plan?.meetings.map(m => (
+              <li key={`${m.stage}:${m.feeder.match_no}`}>
+                {t('warnMeet', { a: name(m.teams[0]), b: name(m.teams[1]), round: t(m.feeder.stage as TextKey), stage: t(m.stage) })}
               </li>
             ))}
           </ul>

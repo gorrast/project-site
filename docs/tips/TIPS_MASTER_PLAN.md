@@ -703,6 +703,9 @@ Fixes to the design:
 | 8.2 sync, 6.4 `v_bonus_points` | The sync stores each synced result's scorers in `matches.external_refs.scorers` (own goals and shootouts left out) and keeps the top scorer's goals in that question's `correct_number`. Until the final is played the count is provisional: the view does not score it, the site shows it as "so far", and the simulation treats it as a floor | Added 5 December 2026. Results entered by hand have no scorers |
 | 7 bonus answers | The other derivable answers are worked out in the browser (`lib/tips/bonusFacts.ts`) as "so far", and the admin's "Fill in from results" saves the settled ones after a confirm | Same |
 
+| 7 `StagePicks` | From the quarter-finals on, each field is tied to the match its team would come from in the player's own scenario (group places from their first-round picks, ordered by the group points their 1X2 picks give), suggests that match's two teams first, and notes picks that would have to meet earlier (`lib/tips/bracket.ts`). Guidance only: picks stay free (decision F) | Added 5 December 2026 |
+| 7 bracket guidance | **Open: formats with best third-placed teams (48-team World Cup, 24-team Euro) get no guidance**, because which third goes where depends on which groups they come from. Needs FIFA's/UEFA's allocation table per format before such a tournament opens | Must be solved before the first such tournament |
+
 Choices the plan left open:
 
 - Results and bonus answers cannot be entered while predictions are open, and a deadline that has passed cannot move: everyone's picks are public by then.
