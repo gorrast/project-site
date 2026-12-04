@@ -72,8 +72,12 @@ function Editor({ userId, onLeft }: { userId: string; onLeft: () => void }) {
   const onStage = ({ stage, add, remove }: StageChange) =>
     change(
       p => {
-        const kept = (p.stages[stage] ?? []).filter(id => id !== remove)
-        return { ...p, stages: { ...p.stages, [stage]: add === undefined ? kept : [...kept, add] } }
+        const list = p.stages[stage] ?? []
+        // A replaced team keeps its place, so the field the player edited stays put.
+        const next = add === undefined ? list.filter(id => id !== remove)
+          : remove === undefined ? [...list, add]
+          : list.map(id => (id === remove ? add : id))
+        return { ...p, stages: { ...p.stages, [stage]: next } }
       },
       async () => {
         if (add !== undefined && remove !== undefined) await replaceStagePick(tid, userId, stage, remove, add)

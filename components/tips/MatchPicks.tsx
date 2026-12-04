@@ -16,7 +16,7 @@ const OPTIONS: { value: MatchPick; label: string }[] = [
 export const outcome = (m: Match): MatchPick => (m.home_score! > m.away_score! ? '1' : m.home_score! < m.away_score! ? '2' : 'X')
 
 /** "1 45% · X 20% · 2 35%" of the players who picked the match. */
-function SplitLine({ counts }: { counts: Partial<Record<MatchPick, number>> | undefined }) {
+export function SplitLine({ counts }: { counts: Partial<Record<MatchPick, number>> | undefined }) {
   const { t, percent } = useT()
   const total = OPTIONS.reduce((sum, o) => sum + (counts?.[o.value] ?? 0), 0)
   if (!total) return null

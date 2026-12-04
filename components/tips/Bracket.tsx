@@ -24,11 +24,10 @@ function columns(matches: Match[]): Match[][] {
   return ordered
 }
 
-export function Bracket() {
-  const { t, date } = useT()
-  const { matches, teamById } = useTournament()
-
-  const source = (s: string | null) => {
+/** "Winner A", "Loser 61": where a knockout team will come from, until it is known. */
+export function useSourceLabel() {
+  const { t } = useT()
+  return (s: string | null) => {
     if (!s) return t('toBeDecided')
     const rest = s.slice(1)
     if (s[0] === 'W') return t('winnerOfMatch', { no: rest })
@@ -37,6 +36,12 @@ export function Bracket() {
     if (s[0] === '2') return t('runnerUpOfGroup', { group: rest })
     return s
   }
+}
+
+export function Bracket() {
+  const { t, date } = useT()
+  const { matches, teamById } = useTournament()
+  const source = useSourceLabel()
 
   const card = (m: Match) => {
     const side = (which: 'home' | 'away') => {

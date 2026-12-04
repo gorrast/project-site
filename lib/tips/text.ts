@@ -83,6 +83,7 @@ const dict = {
 
   // tournament shell
   tabPredictions: 'Predictions',
+  tabMatches: 'Matches',
   tabStatus: 'Status',
   tabLeaderboard: 'Leaderboard',
   tabSocial: 'Social',
@@ -104,6 +105,8 @@ const dict = {
   allSaved: 'Everything is saved',
   saveError: "Couldn't save. Your last saved predictions are shown.",
   choose: 'Choose…',
+  slot: '{stage}, team {n}',
+  searchTeam: 'Search for a team',
   showPlayer: 'Show predictions from',
   correctAnswer: 'Correct answer: {answer}',
   notScored: 'This question does not count.',
@@ -141,6 +144,16 @@ const dict = {
   title_bronze: 'Third-place winner',
   title_champion: 'Champion',
   title_bronze_match: 'Third-place match',
+
+  // matches
+  matchesCaption: 'Every match in the order it is played.',
+  matchesLockedCaption: 'Every match in the order it is played, with how everyone picked. A right pick is worth more the fewer made it, so the matches marked as your best chances are where your pick is rarest.',
+  nextMatches: 'Go to the next matches',
+  yourPick: 'Your pick {pick}',
+  sharedBy: '{n} of {total} picked it',
+  worthIfRight: 'worth {points} p if right',
+  bestChance: 'Best chance',
+  noMatches: 'The fixtures are not in yet.',
 
   // status
   groups: 'Groups',
@@ -199,6 +212,8 @@ export type TextKey = keyof typeof dict
 const LOCALE = 'en-GB'
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const dayFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' })
+const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
+const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
 const longDateFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 const pointsFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
 const percentFormat = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
@@ -208,6 +223,8 @@ const text = {
     dict[key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? '')),
   date: (iso: string) => dateFormat.format(new Date(iso)),
   day: (time: number) => dayFormat.format(time),
+  weekday: (iso: string) => weekdayFormat.format(new Date(iso)),
+  time: (iso: string) => timeFormat.format(new Date(iso)),
   longDate: (iso: string) => longDateFormat.format(new Date(iso)),
   points: (n: number) => pointsFormat.format(n),
   percent: (share: number) => percentFormat.format(share),
