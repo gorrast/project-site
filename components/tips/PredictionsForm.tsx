@@ -9,12 +9,13 @@ import { useLoad, useSession } from '@/lib/tips/hooks'
 import { picksNeeded } from '@/lib/tips/standings'
 import { useT } from '@/lib/tips/text'
 import {
-  addStagePick, clearBonus, fetchParticipants, fetchPicks, fetchPoints, leaveTournament, removeStagePick, replaceStagePick,
+  addStagePick, clearBonus, fetchParticipants, fetchPicks, fetchPoints, fetchSplit, leaveTournament, removeStagePick, replaceStagePick,
   saveBonus, saveMatchPick,
 } from '@/lib/tips/queries'
 import type { BonusAnswer, Match, MatchPick } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { BonusPicks } from './BonusPicks'
+import { ComparePicks } from './ComparePicks'
 import { MatchPicks } from './MatchPicks'
 import { StagePicks, type StageChange } from './StagePicks'
 import { TipsAuthGate } from './TipsAuthGate'
@@ -110,7 +111,7 @@ function Editor({ userId, onLeft }: { userId: string; onLeft: () => void }) {
   )
 }
 
-/** After the lock everyone's picks are public, so this needs no account. */
+/** After the lock everyone's picks are public. ?player= picks whose, ?vs= compares with a second player. */
 function Viewer() {
   const { t } = useT()
   const router = useRouter()
@@ -118,29 +119,53 @@ function Viewer() {
   const { tournament } = useTournament()
   const session = useSession()
   const people = useLoad(`${tournament.id}`, () => fetchParticipants(tournament.id))
-  const wanted = [params.get('player'), session?.user.id].find(id => people.data?.some(p => p.user_id === id))
-  const selected = wanted ?? people.data?.[0]?.user_id ?? null
-  const shown = useLoad(selected && `${tournament.id}:${selected}`, async () => {
-    const [picks, points] = await Promise.all([fetchPicks(tournament.id, selected!), fetchPoints(tournament.id, selected!)])
-    return { picks, points }
+  const known = (id: string | null | undefined) => !!id && !!people.data?.some(p => p.user_id === id)
+  const selected = [params.get('player'), session?.user.id].find(known) ?? people.data?.[0]?.user_id ?? null
+  const versus = params.get('vs')
+  const other = versus !== selected && known(versus) ? versus : null
+  const split = useLoad(people.data ? `${tournament.id}` : null, () => fetchSplit(tournament.id, people.data!.length))
+  const shown = useLoad(selected && `${tournament.id}:${selected}:${other}`, async () => {
+    const [picks, points, otherPicks] = await Promise.all([
+      fetchPicks(tournament.id, selected!),
+      fetchPoints(tournament.id, selected!),
+      other ? fetchPicks(tournament.id, other) : null,
+    ])
+    return { picks, points, otherPicks }
   })
 
   if (!people.data || session === undefined) return <LoadState failed={people.failed} reload={people.reload} />
   if (!selected) return <p className="text-sm text-ink-3">{t('noPicks')}</p>
+  const nameOf = (id: string) => people.data!.find(p => p.user_id === id)?.display_name ?? '?'
+  const go = (player: string, vs: string | null) =>
+    router.replace(`/tips/${tournament.slug}/predictions?player=${player}${vs ? `&vs=${vs}` : ''}`, { scroll: false })
   return (
     <>
-      <label className="mb-10 flex max-w-72 flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink-2">{t('showPlayer')}</span>
-        <NativeSelect value={selected} onChange={e => router.replace(`/tips/${tournament.slug}/predictions?player=${e.target.value}`, { scroll: false })}>
-          {people.data.map(p => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-        </NativeSelect>
-      </label>
-      {!shown.data ? <LoadState failed={shown.failed} reload={shown.reload} /> : (
-        <Sections
-          matches={<MatchPicks picks={shown.data.picks} points={shown.data.points} />}
-          stages={<StagePicks picks={shown.data.picks} points={shown.data.points} />}
-          bonus={<BonusPicks picks={shown.data.picks} points={shown.data.points} />}
-        />
+      <div className="mb-10 flex flex-wrap gap-4">
+        <label className="flex w-72 max-w-full flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-ink-2">{t('showPlayer')}</span>
+          <NativeSelect value={selected} onChange={e => go(e.target.value, other)}>
+            {people.data.map(p => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+          </NativeSelect>
+        </label>
+        <label className="flex w-72 max-w-full flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-ink-2">{t('compareWith')}</span>
+          <NativeSelect value={other ?? ''} onChange={e => go(selected, e.target.value || null)}>
+            <option value="">{t('compareNobody')}</option>
+            {people.data.filter(p => p.user_id !== selected).map(p => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+          </NativeSelect>
+        </label>
+      </div>
+      {!shown.data ? <LoadState failed={shown.failed} reload={shown.reload} /> : shown.data.otherPicks && other ? (
+        <ComparePicks a={{ name: nameOf(selected), picks: shown.data.picks }} b={{ name: nameOf(other), picks: shown.data.otherPicks }} />
+      ) : (
+        <>
+          {split.data && <p className="-mt-6 mb-10 max-w-[640px] text-[13px] text-ink-3">{t('splitNote')}</p>}
+          <Sections
+            matches={<MatchPicks picks={shown.data.picks} points={shown.data.points} split={split.data} />}
+            stages={<StagePicks picks={shown.data.picks} points={shown.data.points} split={split.data} />}
+            bonus={<BonusPicks picks={shown.data.picks} points={shown.data.points} />}
+          />
+        </>
       )}
     </>
   )

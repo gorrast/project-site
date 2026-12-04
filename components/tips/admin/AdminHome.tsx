@@ -39,12 +39,18 @@ export function AdminHome() {
 function Overview({ account }: { account: AdminAccount }) {
   const [users, setUsers] = useState<Account[] | null>(null)
   const [tournaments, setTournaments] = useState<TournamentRow[] | null>(null)
+  const [signupsOpen, setSignupsOpen] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(
     () =>
-      Promise.all([call<{ users: Account[] }>('users'), call<{ tournaments: TournamentRow[] }>('tournaments')]).then(([u, t]) => {
+      Promise.all([
+        call<{ users: Account[] }>('users'),
+        call<{ tournaments: TournamentRow[] }>('tournaments'),
+        call<{ signups_open: boolean }>('settings'),
+      ]).then(([u, t, s]) => {
         setUsers(u.users)
         setTournaments(t.tournaments)
+        setSignupsOpen(s.signups_open)
       }),
     []
   )
@@ -62,7 +68,7 @@ function Overview({ account }: { account: AdminAccount }) {
         <Button variant="ghost" size="sm" onClick={account.signOut}>Sign out</Button>
       </div>
       {error && <p role="alert" className="text-sm text-neg">{error}</p>}
-      {!users || !tournaments ? (
+      {!users || !tournaments || signupsOpen === null ? (
         !error && <p className="text-sm text-ink-3">Loading…</p>
       ) : (
         <div className="flex flex-col gap-16">
@@ -79,10 +85,30 @@ function Overview({ account }: { account: AdminAccount }) {
               ))}
             </ul>
           </section>
+          <SignUp open={signupsOpen} reload={load} />
           <Users users={users} reload={load} />
         </div>
       )}
     </>
+  )
+}
+
+function SignUp({ open, reload }: { open: boolean; reload: () => Promise<void> }) {
+  const { busy, run, note } = useAction()
+  const toggle = () =>
+    run(async () => {
+      await call('settings', 'PUT', { signups_open: !open })
+      await reload()
+    }, open ? 'Sign-up closed' : 'Sign-up opened')
+  return (
+    <section>
+      <SectionHeading title="Sign-up" caption="Closing it stops new accounts from the sign-in page. Existing accounts still sign in, and accounts made in the Supabase dashboard still work." />
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="text-sm">{open ? 'Open: anyone can create an account.' : 'Closed: nobody can create an account.'}</span>
+        <Button variant="secondary" size="sm" disabled={busy} onClick={toggle}>{open ? 'Close sign-up' : 'Open sign-up'}</Button>
+        {note}
+      </div>
+    </section>
   )
 }
 

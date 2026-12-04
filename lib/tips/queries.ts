@@ -102,6 +102,43 @@ export async function fetchPickCounts(tournamentId: number): Promise<Map<string,
   return new Map(counts.map(c => [c.user_id, Number(c.picks)]))
 }
 
+/** Picks made and picks needed in each tournament the signed-in player has joined. */
+export async function fetchMyProgress(): Promise<Map<number, { picks: number; needed: number }>> {
+  const progress = await rows<{ tournament_id: number; picks: number; needed: number }>(db().rpc('my_progress'))
+  return new Map(progress.map(p => [p.tournament_id, { picks: Number(p.picks), needed: Number(p.needed) }]))
+}
+
+/** Rank before the latest matchday, by user id. Empty until there is movement to show. */
+export async function fetchRankMoves(tournamentId: number): Promise<Map<string, number>> {
+  const moves = await rows<{ user_id: string; previous_rank: number }>(
+    db().from('rank_moves').select('user_id, previous_rank').eq('tournament_id', tournamentId)
+  )
+  return new Map(moves.map(m => [m.user_id, m.previous_rank]))
+}
+
+/** How many players made each pick. Under RLS only the caller's own until the deadline. */
+export interface Split {
+  matches: Record<number, Partial<Record<MatchPick, number>>>
+  stages: Partial<Record<Stage, Record<number, number>>>
+  /** everyone who has joined, the base for stage percentages */
+  players: number
+}
+
+export async function fetchSplit(tournamentId: number, players: number): Promise<Split> {
+  const [matches, stages] = await Promise.all([
+    rows<{ match_id: number; pick: MatchPick; players: number }>(
+      db().from('match_pick_split').select('match_id, pick, players').eq('tournament_id', tournamentId)
+    ),
+    rows<{ stage: Stage; team_id: number; players: number }>(
+      db().from('stage_pick_split').select('stage, team_id, players').eq('tournament_id', tournamentId)
+    ),
+  ])
+  const split: Split = { matches: {}, stages: {}, players }
+  for (const m of matches) (split.matches[m.match_id] ??= {})[m.pick] = m.players
+  for (const s of stages) (split.stages[s.stage] ??= {})[s.team_id] = s.players
+  return split
+}
+
 export const fetchLeaderboard = (tournamentId: number) =>
   rows<LeaderboardRow>(
     db().from('leaderboard').select('*').eq('tournament_id', tournamentId).order('rank').order('display_name')
@@ -261,6 +298,13 @@ export const likePost = (id: number, userId: string) =>
 
 export const unlikePost = (id: number, userId: string) =>
   changed(db().from('post_likes').delete().eq('post_id', id).eq('user_id', userId).select())
+
+// ─── Settings ────────────────────────────────────────────────────────────────
+
+export async function fetchSignupsOpen(): Promise<boolean> {
+  const [settings] = await rows<{ signups_open: boolean }>(db().from('settings').select('signups_open'))
+  return settings?.signups_open ?? true
+}
 
 // ─── Profile ─────────────────────────────────────────────────────────────────
 

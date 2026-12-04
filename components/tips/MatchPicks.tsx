@@ -1,6 +1,7 @@
 'use client'
 
 import { useT } from '@/lib/tips/text'
+import type { Split } from '@/lib/tips/queries'
 import type { Match, MatchPick, Picks, Points } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { PointsMark } from './PointsMark'
@@ -12,9 +13,26 @@ const OPTIONS: { value: MatchPick; label: string }[] = [
   { value: '2', label: '2' },
 ]
 
-const outcome = (m: Match): MatchPick => (m.home_score! > m.away_score! ? '1' : m.home_score! < m.away_score! ? '2' : 'X')
+export const outcome = (m: Match): MatchPick => (m.home_score! > m.away_score! ? '1' : m.home_score! < m.away_score! ? '2' : 'X')
 
-export function MatchPicks({ picks, points, onPick }: { picks: Picks; points?: Points; onPick?: (match: Match, pick: MatchPick) => void }) {
+/** "1 45% · X 20% · 2 35%" of the players who picked the match. */
+function SplitLine({ counts }: { counts: Partial<Record<MatchPick, number>> | undefined }) {
+  const { t, percent } = useT()
+  const total = OPTIONS.reduce((sum, o) => sum + (counts?.[o.value] ?? 0), 0)
+  if (!total) return null
+  return (
+    <div aria-label={t('splitLabel')} className="font-mono text-[11px] text-ink-3 tabular-nums">
+      {OPTIONS.map(o => `${o.label} ${percent(Math.round(((counts?.[o.value] ?? 0) / total) * 100) / 100)}`).join(' · ')}
+    </div>
+  )
+}
+
+export function MatchPicks({ picks, points, split, onPick }: {
+  picks: Picks
+  points?: Points
+  split?: Split
+  onPick?: (match: Match, pick: MatchPick) => void
+}) {
   const { t, date } = useT()
   const { matches, teams, teamById } = useTournament()
   const groups = [...new Set(teams.map(x => x.group_letter))].sort()
@@ -46,6 +64,7 @@ export function MatchPicks({ picks, points, onPick }: { picks: Picks; points?: P
                       {label(m.home_team_id)} <span className="text-ink-3">–</span> {label(m.away_team_id)}
                     </div>
                     <div className="text-xs text-ink-3">{date(m.kickoff)}</div>
+                    {split && <SplitLine counts={split.matches[m.id]} />}
                   </div>
                   {onPick ? (
                     <div role="group" aria-label={names.join(' – ')} className="flex gap-1.5">

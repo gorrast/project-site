@@ -1,17 +1,18 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { SectionHeading } from '@/components/SectionHeading'
 import { RevealHeading } from '@/components/ui/Motion'
 import { useLoad, useSession } from '@/lib/tips/hooks'
 import { useT } from '@/lib/tips/text'
-import { fetchHistory, fetchTournaments } from '@/lib/tips/queries'
+import { fetchHistory, fetchMyProgress, fetchTournaments } from '@/lib/tips/queries'
 import type { Tournament } from '@/lib/tips/types'
 import { CONTAINER, LoadState } from './ui'
 
 async function load() {
-  const [tournaments, history] = await Promise.all([fetchTournaments(), fetchHistory()])
-  return { tournaments, history, loadedAt: Date.now() }
+  const [tournaments, history, progress] = await Promise.all([fetchTournaments(), fetchHistory(), fetchMyProgress()])
+  return { tournaments, history, progress, loadedAt: Date.now() }
 }
 
 const CARD = 'flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-accent hover:bg-surface-2'
@@ -22,14 +23,25 @@ export function TipsHome() {
   const userId = useSession()?.user.id
   const { data, failed, reload } = useLoad('home', load)
 
-  const card = (tournament: Tournament, line: string) => (
+  const card = (tournament: Tournament, line: string, extra?: ReactNode) => (
     <li key={tournament.id}>
       <Link href={`/tips/${tournament.slug}`} className={CARD}>
         <span className="font-display text-xl font-semibold tracking-[-0.02em]">{tournament.name}</span>
         <span className="text-[13px] text-ink-3">{line}</span>
+        {extra}
       </Link>
     </li>
   )
+
+  /** Only while predictions are open and the player has joined. */
+  const progress = (tournament: Tournament) => {
+    const mine = data!.progress.get(tournament.id)
+    if (!mine) return undefined
+    const left = mine.needed - mine.picks
+    return left > 0
+      ? <span className="text-[13px] font-medium text-accent-text">{t('picksLeft', { left, total: mine.needed })}</span>
+      : <span className="text-[13px] text-ink-2">{t('picksComplete')}</span>
+  }
 
   const current = data?.tournaments.filter(x => x.status !== 'archived') ?? []
   const finished = data?.tournaments.filter(x => x.status === 'archived') ?? []
@@ -60,7 +72,9 @@ export function TipsHome() {
             ) : (
               <ul className={GRID}>
                 {current.map(x =>
-                  card(x, new Date(x.prediction_deadline).getTime() <= data.loadedAt ? t('locked') : t('openUntil', { date: date(x.prediction_deadline) }))
+                  new Date(x.prediction_deadline).getTime() <= data.loadedAt
+                    ? card(x, t('locked'))
+                    : card(x, t('openUntil', { date: date(x.prediction_deadline) }), progress(x))
                 )}
               </ul>
             )}

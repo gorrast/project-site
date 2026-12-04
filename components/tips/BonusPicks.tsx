@@ -34,15 +34,9 @@ function NumberAnswer({ id, value, onCommit }: { id: string; value: number | nul
   )
 }
 
-export function BonusPicks({ picks, points, onAnswer }: {
-  picks: Picks
-  points?: Points
-  /** null clears the answer */
-  onAnswer?: (key: string, answer: BonusAnswer | null) => void
-}) {
-  const { t } = useT()
-  const { tournament, questions, teams, teamById } = useTournament()
-
+/** Answers as text: the correct one (`show`) and a player's (`given`). null when there is none. */
+export function useAnswerText() {
+  const { tournament, teamById } = useTournament()
   const name = (id: number) => { const team = teamById.get(id); return team ? team.name : '?' }
   const show = (q: BonusQuestion, value: { n: number | null; teams: number[] | null; choices: string[] | null }) => {
     if (q.answer_type === 'number') return value.n === null ? null : String(value.n)
@@ -50,6 +44,26 @@ export function BonusPicks({ picks, points, onAnswer }: {
     const { choices } = bonusText(tournament.slug, q.question_key)
     return value.choices?.map(c => { const found = choices?.find(x => x.value === c); return found ? found.label : c }).join(', ') || null
   }
+  const given = (q: BonusQuestion, answer: BonusAnswer | undefined) =>
+    answer
+      ? show(q, {
+          n: answer.answer_number,
+          teams: answer.answer_team_id === null ? null : [answer.answer_team_id],
+          choices: answer.answer_choice === null ? null : [answer.answer_choice],
+        })
+      : null
+  return { show, given }
+}
+
+export function BonusPicks({ picks, points, onAnswer }: {
+  picks: Picks
+  points?: Points
+  /** null clears the answer */
+  onAnswer?: (key: string, answer: BonusAnswer | null) => void
+}) {
+  const { t } = useT()
+  const { tournament, questions, teams } = useTournament()
+  const { show, given: givenText } = useAnswerText()
 
   const editor = (q: BonusQuestion, id: string) => {
     const answer = picks.bonus[q.question_key]
@@ -92,11 +106,7 @@ export function BonusPicks({ picks, points, onAnswer }: {
         const id = `bonus-${q.question_key}`
         const answer = picks.bonus[q.question_key]
         const correct = show(q, { n: q.correct_number, teams: q.correct_teams, choices: q.correct_choices })
-        const given = answer && show(q, {
-          n: answer.answer_number,
-          teams: answer.answer_team_id === null ? null : [answer.answer_team_id],
-          choices: answer.answer_choice === null ? null : [answer.answer_choice],
-        })
+        const given = givenText(q, answer)
         return (
           <div key={q.question_key} className={`flex flex-col gap-2 p-5 ${i ? 'border-t border-line' : ''}`}>
             <label htmlFor={onAnswer ? id : undefined} className="text-[15px] font-medium">{text}</label>

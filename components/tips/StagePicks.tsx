@@ -1,6 +1,7 @@
 'use client'
 
 import { NativeSelect } from '@/components/ui/native-select'
+import type { Split } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
 import { inconsistencies } from '@/lib/tips/standings'
 import type { Picks, Points, Stage, StageConfig, Team } from '@/lib/tips/types'
@@ -34,8 +35,13 @@ function useReached() {
   return reached
 }
 
-export function StagePicks({ picks, points, onChange }: { picks: Picks; points?: Points; onChange?: (change: StageChange) => void }) {
-  const { t, points: format } = useT()
+export function StagePicks({ picks, points, split, onChange }: {
+  picks: Picks
+  points?: Points
+  split?: Split
+  onChange?: (change: StageChange) => void
+}) {
+  const { t, points: format, percent } = useT()
   const { tournament, stages, teams, teamById } = useTournament()
   // Mirrors tips.check_stage_pick: the first knockout stage takes at most this many teams per group.
   const perGroup = tournament.advance_per_group + (tournament.best_thirds > 0 ? 1 : 0)
@@ -106,11 +112,24 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
     return <div className="flex flex-wrap gap-2">{sorted.map(team => chip(stage, team, !previous.includes(team.id)))}</div>
   }
 
+  const counts = (stage: Stage) => split?.stages[stage] ?? {}
+  const share = (stage: Stage, id: number) => percent(Math.round(((counts(stage)[id] ?? 0) / (split?.players || 1)) * 100) / 100)
+
+  /** Top three for the one- and two-team stages; with more slots the top is everyone's sure things. */
+  const popular = (stage: StageConfig) => {
+    if (!split || stage.slots > 2) return null
+    const top = Object.entries(counts(stage.stage)).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    if (top.length === 0) return null
+    const list = top.map(([id]) => `${name(Number(id))} ${share(stage.stage, Number(id))}`).join(', ')
+    return <p className="mt-3 text-[13px] text-ink-3">{t('mostPicked', { list })}</p>
+  }
+
   const result = (stage: StageConfig) => {
     const chosen = picks.stages[stage.stage] ?? []
     const known = reached[stage.stage] ?? new Set()
-    if (chosen.length === 0) return <p className="text-sm text-ink-3">–</p>
+    if (chosen.length === 0) return <><p className="text-sm text-ink-3">–</p>{popular(stage)}</>
     return (
+      <>
       <ul className="flex flex-wrap gap-2">
         {chosen.map(id => {
           const hit = known.has(id)
@@ -118,11 +137,14 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
           return (
             <li key={id} className={cn('flex h-8 items-center gap-2 rounded-full border px-3 text-[13px]', hit ? 'border-accent bg-accent-soft text-ink' : miss ? 'border-line text-ink-3 line-through' : 'border-line-strong text-ink-2')}>
               {name(id)}
+              {split && <span className="font-mono text-[11px] text-ink-3">{share(stage.stage, id)}</span>}
               {hit && <span className="font-mono text-xs">{format(points?.stages[stage.stage]?.[id] ?? 0)}</span>}
             </li>
           )
         })}
       </ul>
+      {popular(stage)}
+      </>
     )
   }
 
