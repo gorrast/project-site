@@ -1,8 +1,24 @@
-import type { BonusQuestion, Match, Stage, StageConfig } from './types'
+import type { BonusQuestion, Match, MatchPick, Stage, StageConfig } from './types'
 
 /** Picks a complete entry has: every group match, every stage slot, every active bonus question. */
 export const picksNeeded = (matches: Match[], stages: StageConfig[], questions: BonusQuestion[]) =>
   matches.filter(m => m.stage === 'group').length + stages.reduce((sum, s) => sum + s.slots, 0) + questions.filter(q => q.active).length
+
+/** Group points each team gets if the player's 1X2 picks come true (3 for a win, 1 for a draw). */
+export function predictedPoints(matches: Match[], picks: Record<number, MatchPick>): Map<number, number> {
+  const table = new Map<number, number>()
+  const add = (id: number | null, n: number) => id !== null && table.set(id, (table.get(id) ?? 0) + n)
+  for (const m of matches) {
+    const pick = m.stage === 'group' ? picks[m.id] : undefined
+    if (pick === '1') add(m.home_team_id, 3)
+    else if (pick === '2') add(m.away_team_id, 3)
+    else if (pick === 'X') {
+      add(m.home_team_id, 1)
+      add(m.away_team_id, 1)
+    }
+  }
+  return table
+}
 
 export interface StandingsRow {
   teamId: number

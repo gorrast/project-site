@@ -4,7 +4,7 @@ import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import type { Split } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
-import { inconsistencies } from '@/lib/tips/standings'
+import { inconsistencies, predictedPoints } from '@/lib/tips/standings'
 import type { Picks, Points, Stage, StageConfig, Team } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { PointsMark } from './PointsMark'
@@ -89,7 +89,7 @@ export function StagePicks({ picks, points, split, onChange }: {
   onChange?: (change: StageChange) => void
 }) {
   const { t, points: format, percent } = useT()
-  const { tournament, stages, teams, teamById } = useTournament()
+  const { tournament, stages, teams, teamById, matches } = useTournament()
   // Mirrors tips.check_stage_pick: the first knockout stage takes at most this many teams per group.
   const perGroup = tournament.advance_per_group + (tournament.best_thirds > 0 ? 1 : 0)
   const reached = useReached()
@@ -101,11 +101,11 @@ export function StagePicks({ picks, points, split, onChange }: {
   const feeder = (stage: Stage, index: number): Stage | undefined =>
     stage === 'champion' ? 'final' : stage === 'bronze' ? 'sf' : order[index - 1]
 
-  const chip = (stage: StageConfig, team: Team) => {
+  /** A first-round button. `place` and `pts` come from the player's own group picks, when there are any. */
+  const chip = (stage: StageConfig, team: Team, place?: { rank: number; pts: number }) => {
     const chosen = picks.stages[stage.stage] ?? []
     const on = chosen.includes(team.id)
-    const groupFull = stage.stage === order[0] &&
-      chosen.filter(id => teamById.get(id)?.group_letter === team.group_letter).length >= perGroup
+    const groupFull = chosen.filter(id => teamById.get(id)?.group_letter === team.group_letter).length >= perGroup
     const full = chosen.length >= stage.slots || groupFull
     return (
       <button
@@ -115,14 +115,34 @@ export function StagePicks({ picks, points, split, onChange }: {
         disabled={!on && full}
         onClick={() => onChange?.({ stage: stage.stage, ...(on ? { remove: team.id } : { add: team.id }) })}
         className={cn(
-          'flex h-8 w-full min-w-0 cursor-pointer items-center justify-center rounded-full border px-3 text-[13px] whitespace-nowrap disabled:cursor-default disabled:border-line disabled:text-ink-3',
+          'flex w-full min-w-0 cursor-pointer gap-1.5 border px-3 text-left text-[13px] whitespace-nowrap disabled:cursor-default disabled:border-line disabled:text-ink-3',
+          // With a place and points the button takes two lines, so the name keeps its room on a phone.
+          place ? 'items-start rounded-xl py-1.5' : 'h-8 items-center justify-center rounded-full',
           on ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong text-ink-2'
         )}
       >
-        <span className="truncate">{team.name}</span>
-        {team.fifa_rank && <span className="ml-1.5 font-mono text-[11px] text-ink-3">{team.fifa_rank}</span>}
+        {place && <span className="w-3 shrink-0 pt-px font-mono text-[11px] text-ink-3" title={t('groupRank')}>{place.rank}</span>}
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate">{team.name}</span>
+            {team.fifa_rank && <span className="font-mono text-[11px] text-ink-3">({team.fifa_rank})</span>}
+          </span>
+          {place && <span className="font-mono text-[11px] text-ink-3 tabular-nums">{t(place.pts === 1 ? 'groupPoint' : 'groupPoints', { n: place.pts })}</span>}
+        </span>
       </button>
     )
+  }
+
+  const predicted = predictedPoints(matches, picks.matches)
+  /** A group's teams by the points the player's 1X2 picks give them (ties share a place), then by FIFA
+   *  ranking. Places and points only once the player has picked a match in the group. */
+  const groupTeams = (letter: string) => {
+    const pts = (x: Team) => predicted.get(x.id) ?? 0
+    const members = teams.filter(x => x.group_letter === letter)
+    const picked = matches.some(m => m.stage === 'group' && m.group_letter === letter && picks.matches[m.id])
+    return [...members]
+      .sort((a, b) => pts(b) - pts(a) || (a.fifa_rank ?? 999) - (b.fifa_rank ?? 999) || a.name.localeCompare(b.name))
+      .map(team => ({ team, place: picked ? { rank: 1 + members.filter(x => pts(x) > pts(team)).length, pts: pts(team) } : undefined }))
   }
 
   const editor = (stage: StageConfig, index: number) => {
@@ -136,9 +156,9 @@ export function StagePicks({ picks, points, split, onChange }: {
               <span className="font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">
                 {t('group', { letter })} · {chosen.filter(id => teamById.get(id)?.group_letter === letter).length}/{perGroup}
               </span>
-              {/* Two equal columns, as wide as the longest name needs. */}
+              {/* Two equal columns, as wide as the longest name needs; the predicted top two on the first row. */}
               <div className="inline-grid max-w-full grid-cols-2 gap-2 self-start">
-                {teams.filter(x => x.group_letter === letter).map(team => chip(stage, team))}
+                {groupTeams(letter).map(({ team, place }) => chip(stage, team, place))}
               </div>
             </div>
           ))}

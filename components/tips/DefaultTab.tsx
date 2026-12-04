@@ -4,12 +4,12 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTournament } from './TournamentShell'
 
-/** /tips/<slug> shows the predictions while they are open and the leaderboard after that. */
+/** /tips/<slug> opens the predictions tab, which is called Matches once they are locked. */
 export function DefaultTab() {
   const router = useRouter()
-  const { tournament, locked } = useTournament()
+  const { tournament } = useTournament()
   useEffect(() => {
-    router.replace(`/tips/${tournament.slug}/${locked ? 'leaderboard' : 'predictions'}`)
-  }, [router, tournament.slug, locked])
+    router.replace(`/tips/${tournament.slug}/predictions`)
+  }, [router, tournament.slug])
   return null
 }

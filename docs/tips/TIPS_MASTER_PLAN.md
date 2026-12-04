@@ -488,9 +488,8 @@ app/tips/login/page.tsx                sign in / sign up / forgot password
 app/tips/account/page.tsx              first name and surname, new password
 app/tips/auth/confirm/route.ts         email-confirm and recovery token exchange, then redirect
 app/tips/[slug]/layout.tsx             tournament header, tab links, "archived" banner
-app/tips/[slug]/page.tsx               redirect: predictions before the deadline, leaderboard after
-app/tips/[slug]/predictions/page.tsx   account required
-app/tips/[slug]/matches/page.tsx      every match by kickoff; after the lock how everyone picked, what your pick is worth, your five best chances
+app/tips/[slug]/page.tsx               redirect to the predictions tab
+app/tips/[slug]/predictions/page.tsx   account required; named Matches after the lock. Matches by group or by date (?view=), and after the lock how everyone picked, what each pick is worth and the five best chances
 app/tips/[slug]/status/page.tsx        groups / bracket toggle (every /tips page needs a sign-in)
 app/tips/[slug]/leaderboard/page.tsx   names need a sign-in
 app/tips/[slug]/social/page.tsx        account required

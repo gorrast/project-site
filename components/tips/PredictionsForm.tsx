@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { SectionHeading } from '@/components/SectionHeading'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Segmented } from '@/components/ui/segmented'
 import { useLoad, useSession } from '@/lib/tips/hooks'
 import { picksNeeded } from '@/lib/tips/standings'
 import { useT } from '@/lib/tips/text'
@@ -16,20 +17,56 @@ import type { BonusAnswer, Match, MatchPick } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { BonusPicks } from './BonusPicks'
 import { ComparePicks } from './ComparePicks'
-import { MatchPicks } from './MatchPicks'
+import { MatchPicks, type Layout } from './MatchPicks'
 import { StagePicks, type StageChange } from './StagePicks'
 import { TipsAuthGate } from './TipsAuthGate'
 import { useTournament } from './TournamentShell'
 import { LoadState, Notice } from './ui'
 import { usePicks } from './usePicks'
 
-function Sections({ matches, stages, bonus }: { matches: ReactNode; stages: ReactNode; bonus: ReactNode }) {
+/** By group or by date, kept in ?view= so a reload or a shared link opens the same layout. By group
+ *  while picking, by date once the tournament is under way. */
+function useLayout(): [Layout, (next: Layout) => void] {
+  const { locked } = useTournament()
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const raw = params.get('view')
+  const layout: Layout = raw === 'group' || raw === 'date' ? raw : locked ? 'date' : 'group'
+  const set = (next: Layout) => {
+    const query = new URLSearchParams(params)
+    query.set('view', next)
+    router.replace(`${pathname}?${query}`, { scroll: false })
+  }
+  return [layout, set]
+}
+
+function Sections({ layout, setLayout, matches, stages, bonus }: {
+  layout: Layout
+  setLayout: (next: Layout) => void
+  matches: ReactNode
+  stages: ReactNode
+  /** left out once predictions are locked */
+  bonus?: ReactNode
+}) {
   const { t } = useT()
+  const { locked } = useTournament()
+  const caption = [layout === 'date' ? t('byDateCaption') : t('groupMatchesCaption'), locked && t('lockedMatchesCaption'), locked && layout === 'date' && t('knockoutMarksCaption')]
   return (
     <div className="flex flex-col gap-20">
-      <section><SectionHeading title={t('groupMatches')} caption={t('groupMatchesCaption')} />{matches}</section>
+      <section>
+        <SectionHeading title={t(layout === 'date' ? 'allMatches' : 'groupMatches')} caption={caption.filter(Boolean).join(' ')} />
+        <Segmented
+          label={t('matchOrder')}
+          className="mb-6"
+          value={layout}
+          onChange={setLayout}
+          options={[{ value: 'group', label: t('byGroup') }, { value: 'date', label: t('byDate') }]}
+        />
+        {matches}
+      </section>
       <section><SectionHeading title={t('stagePicks')} caption={t('stagePicksCaption')} />{stages}</section>
-      <section><SectionHeading title={t('bonusPicks')} caption={t('bonusCaption')} />{bonus}</section>
+      {bonus && <section><SectionHeading title={t('bonusPicks')} caption={t('bonusCaption')} />{bonus}</section>}
     </div>
   )
 }
@@ -56,6 +93,7 @@ function Editor({ userId, onLeft }: { userId: string; onLeft: () => void }) {
   const { t } = useT()
   const { tournament, stages, matches, questions } = useTournament()
   const { picks, failed, reload, change, state } = usePicks(tournament.id, userId)
+  const [layout, setLayout] = useLayout()
   if (!picks) return <LoadState failed={failed} reload={reload} />
 
   const tid = tournament.id
@@ -106,7 +144,9 @@ function Editor({ userId, onLeft }: { userId: string; onLeft: () => void }) {
         </span>
       </div>
       <Sections
-        matches={<MatchPicks picks={picks} onPick={onPick} />}
+        layout={layout}
+        setLayout={setLayout}
+        matches={<MatchPicks layout={layout} picks={picks} onPick={onPick} />}
         stages={<StagePicks picks={picks} onChange={onStage} />}
         bonus={<BonusPicks picks={picks} onAnswer={onAnswer} />}
       />
@@ -125,6 +165,7 @@ function Viewer() {
   const people = useLoad(`${tournament.id}`, () => fetchParticipants(tournament.id))
   const known = (id: string | null | undefined) => !!id && !!people.data?.some(p => p.user_id === id)
   const selected = [params.get('player'), session?.user.id].find(known) ?? people.data?.[0]?.user_id ?? null
+  const [layout, setLayout] = useLayout()
   const versus = params.get('vs')
   const other = versus !== selected && known(versus) ? versus : null
   const split = useLoad(people.data ? `${tournament.id}` : null, () => fetchSplit(tournament.id, people.data!.length))
@@ -140,8 +181,13 @@ function Viewer() {
   if (!people.data || session === undefined) return <LoadState failed={people.failed} reload={people.reload} />
   if (!selected) return <p className="text-sm text-ink-3">{t('noPicks')}</p>
   const nameOf = (id: string) => people.data!.find(p => p.user_id === id)?.display_name ?? '?'
-  const go = (player: string, vs: string | null) =>
-    router.replace(`/tips/${tournament.slug}/predictions?player=${player}${vs ? `&vs=${vs}` : ''}`, { scroll: false })
+  const go = (player: string, vs: string | null) => {
+    const query = new URLSearchParams(params)
+    query.set('player', player)
+    if (vs) query.set('vs', vs)
+    else query.delete('vs')
+    router.replace(`/tips/${tournament.slug}/predictions?${query}`, { scroll: false })
+  }
   return (
     <>
       <div className="mb-10 flex flex-wrap gap-4">
@@ -163,11 +209,11 @@ function Viewer() {
         <ComparePicks a={{ name: nameOf(selected), picks: shown.data.picks }} b={{ name: nameOf(other), picks: shown.data.otherPicks }} />
       ) : (
         <>
-          {split.data && <p className="-mt-6 mb-10 max-w-[640px] text-[13px] text-ink-3">{t('splitNote')}</p>}
           <Sections
-            matches={<MatchPicks picks={shown.data.picks} points={shown.data.points} split={split.data} />}
+            layout={layout}
+            setLayout={setLayout}
+            matches={<MatchPicks layout={layout} picks={shown.data.picks} points={shown.data.points} split={split.data} />}
             stages={<StagePicks picks={shown.data.picks} points={shown.data.points} split={split.data} />}
-            bonus={<BonusPicks picks={shown.data.picks} points={shown.data.points} />}
           />
         </>
       )}

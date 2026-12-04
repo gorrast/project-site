@@ -94,6 +94,16 @@ const dict = {
 
   // predictions
   groupMatches: 'Group matches',
+  allMatches: 'Matches',
+  matchOrder: 'Order',
+  byGroup: 'By group',
+  byDate: 'By date',
+  byDateCaption: 'Every match in the order it is played. 1 = home win, X = draw, 2 = away win.',
+  lockedMatchesCaption: 'Percentages show how everyone picked. A right pick is worth more the fewer made it, and the five open matches where it is worth the most are marked as best chances.',
+  knockoutMarksCaption: 'Knockout teams are green when they were picked to get that far, red when not.',
+  groupRank: 'Predicted place in the group',
+  groupPoint: '{n} pt',
+  groupPoints: '{n} pts',
   groupMatchesCaption: '1 = home win, X = draw, 2 = away win. FIFA ranking in brackets.',
   group: 'Group {letter}',
   stagePicks: 'Knockout stages',
@@ -106,14 +116,13 @@ const dict = {
   saveError: "Couldn't save. Your last saved predictions are shown.",
   choose: 'Choose…',
   slot: '{stage}, team {n}',
-  searchTeam: 'Search for a team',
+  searchTeam: 'Select team',
   showPlayer: 'Show predictions from',
   correctAnswer: 'Correct answer: {answer}',
   notScored: 'This question does not count.',
   pointsSuffix: 'p',
   medalBonus: 'Medal bonus',
   noPicks: 'Nobody has made predictions in this tournament.',
-  splitNote: 'Percentages show how many players made the same pick. Rare correct picks are worth more.',
   splitLabel: 'How everyone picked',
   mostPicked: 'Most picked: {list}',
   compareWith: 'Compare with',
@@ -145,15 +154,13 @@ const dict = {
   title_champion: 'Champion',
   title_bronze_match: 'Third-place match',
 
-  // matches
-  matchesCaption: 'Every match in the order it is played.',
-  matchesLockedCaption: 'Every match in the order it is played, with how everyone picked. A right pick is worth more the fewer made it, so the matches marked as your best chances are where your pick is rarest.',
+  // matches (the predictions tab after the lock)
   nextMatches: 'Go to the next matches',
-  yourPick: 'Your pick {pick}',
   sharedBy: '{n} of {total} picked it',
   worthIfRight: 'worth {points} p if right',
   bestChance: 'Best chance',
-  noMatches: 'The fixtures are not in yet.',
+  pickedToReach: 'picked to get this far',
+  notPickedToReach: 'not picked to get this far',
 
   // status
   groups: 'Groups',
