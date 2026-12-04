@@ -57,7 +57,7 @@ interface ListProps {
 /** The group matches by group, or every match by kickoff. Read-only when there is no `onPick`. */
 export function MatchPicks({ layout, picks, points, split, onPick }: ListProps) {
   const { t, weekday } = useT()
-  const { matches, teams } = useTournament()
+  const { matches, teams, locked } = useTournament()
   const values = split && pickValues(matches, picks, split)
   const row = (m: Match) => <Row key={m.id} m={m} layout={layout} picks={picks} points={points} split={split} values={values} onPick={onPick} />
 
@@ -76,13 +76,15 @@ export function MatchPicks({ layout, picks, points, split, onPick }: ListProps) 
   }
 
   const days: Match[][] = []
-  for (const m of [...matches].sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.match_no - b.match_no)) {
+  // Knockout fixtures only once predictions are locked; before that the list is for picking.
+  const listed = locked ? matches : matches.filter(m => m.stage === 'group')
+  for (const m of [...listed].sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.match_no - b.match_no)) {
     const last = days.at(-1)
     if (last && new Date(last[0].kickoff).toDateString() === new Date(m.kickoff).toDateString()) last.push(m)
     else days.push([m])
   }
   const played = (m: Match) => m.home_score !== null
-  const next = matches.some(played) ? days.find(day => day.some(m => !played(m))) : undefined
+  const next = listed.some(played) ? days.find(day => day.some(m => !played(m))) : undefined
   return (
     <>
       {next && <a href="#next" className="mb-8 block w-fit text-sm text-accent-text underline-offset-4 hover:underline">{t('nextMatches')} ↓</a>}

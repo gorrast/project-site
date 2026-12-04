@@ -51,7 +51,7 @@ function Sections({ layout, setLayout, matches, stages, bonus }: {
 }) {
   const { t } = useT()
   const { locked } = useTournament()
-  const caption = [layout === 'date' ? t('byDateCaption') : t('groupMatchesCaption'), locked && t('lockedMatchesCaption'), locked && layout === 'date' && t('knockoutMarksCaption')]
+  const caption = [layout === 'date' ? t(locked ? 'byDateLockedCaption' : 'byDateCaption') : t('groupMatchesCaption'), locked && t('lockedMatchesCaption'), locked && layout === 'date' && t('knockoutMarksCaption')]
   return (
     <div className="flex flex-col gap-20">
       <section>
