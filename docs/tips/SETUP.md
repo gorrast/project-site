@@ -13,7 +13,6 @@ In the Supabase SQL editor:
 ## 2. Create the tips schema
 
 1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`.
-   Already running from before 5 December 2026: run `docs/schemas/tips-top-scorer.sql` once instead (the top scorer's running count scores only after the final), then delete the file.
 2. Project Settings → API → Exposed schemas: add `tips`.
 
 ## 3. Email and sign-up
