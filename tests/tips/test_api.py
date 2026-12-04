@@ -259,6 +259,25 @@ class TournamentTest(ApiTestCase):
         self.refused(self.http.delete(self.url(f"/participants/{ann}")), 404)
         self.refused(self.http.delete(self.url("/participants/not-a-uuid")), 422)
 
+    def test_paid(self):
+        ann, bob = self.player("Ann"), self.player("Bob")
+        paid = lambda: {p["display_name"]: p["paid"] for p in self.ok(self.http.get(self.url()))["participants"]}
+        self.assertEqual(paid(), {"Ann T": False, "Bob T": False})
+        self.ok(self.http.put(self.url(f"/participants/{ann}/paid"), json={"paid": True}))
+        self.ok(self.http.put(self.url(f"/participants/{ann}/paid"), json={"paid": True}))  # twice is harmless
+        self.assertEqual(paid(), {"Ann T": True, "Bob T": False})
+        self.ok(self.http.put(self.url(f"/participants/{ann}/paid"), json={"paid": False}))
+        self.assertEqual(paid(), {"Ann T": False, "Bob T": False})
+        self.refused(self.http.put(self.url(f"/participants/{self.user('Outsider')}/paid"), json={"paid": True}), 404)
+        self.refused(self.http.put(self.url(f"/participants/{bob}/paid"), json={}), 422)
+
+    def test_sign_up_switch(self):
+        self.assertEqual(self.ok(self.http.get(f"{A}/settings")), {"signups_open": True})
+        self.ok(self.http.put(f"{A}/settings", json={"signups_open": False}))
+        self.assertEqual(self.ok(self.http.get(f"{A}/settings")), {"signups_open": False})
+        self.assertEqual(self.anon.table("settings").select("signups_open").execute().data, [{"signups_open": False}])
+        self.refused(self.http.put(f"{A}/settings", json={"signups_open": "maybe"}), 422)
+
     def finish(self):
         self.pg.execute("update tips.matches set home_score = 1, away_score = 0 where stage = 'group'")
         for no in range(49, 65):

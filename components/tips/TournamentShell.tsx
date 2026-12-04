@@ -50,7 +50,8 @@ export function TournamentShell({ slug, children }: { slug: string; children: Re
     : locked ? t('locked')
     : t('closesAt', { date: longDate(tournament.prediction_deadline) })
   const tabs = [
-    { href: `${base}/predictions`, label: t('tabPredictions') },
+    // Same page throughout: picking before the deadline, following the matches after it.
+    { href: `${base}/predictions`, label: t(locked ? 'tabMatches' : 'tabPredictions') },
     { href: `${base}/status`, label: t('tabStatus') },
     { href: `${base}/leaderboard`, label: t('tabLeaderboard') },
     { href: `${base}/social`, label: t('tabSocial') },

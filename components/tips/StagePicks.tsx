@@ -1,8 +1,10 @@
 'use client'
 
-import { NativeSelect } from '@/components/ui/native-select'
+import { useId, useState } from 'react'
+import { Input } from '@/components/ui/input'
+import type { Split } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
-import { inconsistencies } from '@/lib/tips/standings'
+import { inconsistencies, predictedPoints } from '@/lib/tips/standings'
 import type { Picks, Points, Stage, StageConfig, Team } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { PointsMark } from './PointsMark'
@@ -34,9 +36,60 @@ function useReached() {
   return reached
 }
 
-export function StagePicks({ picks, points, onChange }: { picks: Picks; points?: Points; onChange?: (change: StageChange) => void }) {
-  const { t, points: format } = useT()
-  const { tournament, stages, teams, teamById } = useTournament()
+/** A searchable team field. Saves when a suggestion is chosen, on Enter or when the field loses focus;
+ *  emptying it removes the pick, and text that names no team is put back. */
+function TeamField({ label, placeholder, value, options, onCommit }: {
+  label: string
+  placeholder: string
+  value: Team | undefined
+  /** in the order they are suggested */
+  options: Team[]
+  onCommit: (teamId: number | undefined) => void
+}) {
+  const listId = useId()
+  const stored = value?.name ?? ''
+  const [text, setText] = useState(stored)
+  const commit = (raw: string) => {
+    const wanted = raw.trim().toLowerCase()
+    if (!wanted) return value && onCommit(undefined)
+    const hit = options.find(o => o.name.toLowerCase() === wanted)
+    if (!hit) return setText(stored)
+    setText(hit.name)
+    if (hit.id !== value?.id) onCommit(hit.id)
+  }
+  return (
+    <>
+      <Input
+        aria-label={label}
+        list={listId}
+        autoComplete="off"
+        placeholder={placeholder}
+        value={text}
+        onFocus={e => e.currentTarget.select()}
+        onChange={e => {
+          setText(e.target.value)
+          // Picking a suggestion (not typing) saves straight away.
+          const typed = (e.nativeEvent as InputEvent).inputType
+          if (!typed || typed === 'insertReplacementText') commit(e.target.value)
+        }}
+        onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+        onBlur={e => commit(e.target.value)}
+      />
+      <datalist id={listId}>
+        {options.map(o => <option key={o.id} value={o.name} />)}
+      </datalist>
+    </>
+  )
+}
+
+export function StagePicks({ picks, points, split, onChange }: {
+  picks: Picks
+  points?: Points
+  split?: Split
+  onChange?: (change: StageChange) => void
+}) {
+  const { t, points: format, percent } = useT()
+  const { tournament, stages, teams, teamById, matches } = useTournament()
   // Mirrors tips.check_stage_pick: the first knockout stage takes at most this many teams per group.
   const perGroup = tournament.advance_per_group + (tournament.best_thirds > 0 ? 1 : 0)
   const reached = useReached()
@@ -44,11 +97,15 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
   const name = (id: number) => { const team = teamById.get(id); return team ? team.name : '?' }
   const warnings = inconsistencies(order, picks.stages)
 
-  const chip = (stage: StageConfig, team: Team, dim: boolean) => {
+  /** The round a stage's teams come from: the final's for the champion, the semi-finals' for third place. */
+  const feeder = (stage: Stage, index: number): Stage | undefined =>
+    stage === 'champion' ? 'final' : stage === 'bronze' ? 'sf' : order[index - 1]
+
+  /** A first-round button. `place` and `pts` come from the player's own group picks, when there are any. */
+  const chip = (stage: StageConfig, team: Team, place?: { rank: number; pts: number }) => {
     const chosen = picks.stages[stage.stage] ?? []
     const on = chosen.includes(team.id)
-    const groupFull = stage.stage === order[0] &&
-      chosen.filter(id => teamById.get(id)?.group_letter === team.group_letter).length >= perGroup
+    const groupFull = chosen.filter(id => teamById.get(id)?.group_letter === team.group_letter).length >= perGroup
     const full = chosen.length >= stage.slots || groupFull
     return (
       <button
@@ -58,32 +115,38 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
         disabled={!on && full}
         onClick={() => onChange?.({ stage: stage.stage, ...(on ? { remove: team.id } : { add: team.id }) })}
         className={cn(
-          'h-8 cursor-pointer rounded-full border px-3 text-[13px] whitespace-nowrap disabled:cursor-default disabled:border-line disabled:text-ink-3',
-          on ? 'border-accent bg-accent-soft text-ink' : dim ? 'border-line text-ink-3' : 'border-line-strong text-ink-2'
+          'flex w-full min-w-0 cursor-pointer gap-1.5 border px-3 text-left text-[13px] whitespace-nowrap disabled:cursor-default disabled:border-line disabled:text-ink-3',
+          // With a place and points the button takes two lines, so the name keeps its room on a phone.
+          place ? 'items-start rounded-xl py-1.5' : 'h-8 items-center justify-center rounded-full',
+          on ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong text-ink-2'
         )}
       >
-        {team.name}
-        {team.fifa_rank && <span className="ml-1.5 font-mono text-[11px] text-ink-3">{team.fifa_rank}</span>}
+        {place && <span className="w-3 shrink-0 pt-px font-mono text-[11px] text-ink-3" title={t('groupRank')}>{place.rank}</span>}
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate">{team.name}</span>
+            {team.fifa_rank && <span className="font-mono text-[11px] text-ink-3">({team.fifa_rank})</span>}
+          </span>
+          {place && <span className="font-mono text-[11px] text-ink-3 tabular-nums">{t(place.pts === 1 ? 'groupPoint' : 'groupPoints', { n: place.pts })}</span>}
+        </span>
       </button>
     )
   }
 
+  const predicted = predictedPoints(matches, picks.matches)
+  /** A group's teams by the points the player's 1X2 picks give them (ties share a place), then by FIFA
+   *  ranking. Places and points only once the player has picked a match in the group. */
+  const groupTeams = (letter: string) => {
+    const pts = (x: Team) => predicted.get(x.id) ?? 0
+    const members = teams.filter(x => x.group_letter === letter)
+    const picked = matches.some(m => m.stage === 'group' && m.group_letter === letter && picks.matches[m.id])
+    return [...members]
+      .sort((a, b) => pts(b) - pts(a) || (a.fifa_rank ?? 999) - (b.fifa_rank ?? 999) || a.name.localeCompare(b.name))
+      .map(team => ({ team, place: picked ? { rank: 1 + members.filter(x => pts(x) > pts(team)).length, pts: pts(team) } : undefined }))
+  }
+
   const editor = (stage: StageConfig, index: number) => {
     const chosen = picks.stages[stage.stage] ?? []
-    if (stage.slots === 1) {
-      return (
-        <NativeSelect
-          aria-label={t(`title_${stage.stage}` as TextKey)}
-          value={chosen[0] ?? ''}
-          onChange={e => onChange?.({ stage: stage.stage, remove: chosen[0], add: e.target.value ? Number(e.target.value) : undefined })}
-        >
-          <option value="">{t('choose')}</option>
-          {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(team => (
-            <option key={team.id} value={team.id}>{team.name}</option>
-          ))}
-        </NativeSelect>
-      )
-    }
     if (index === 0) {
       const letters = [...new Set(teams.map(x => x.group_letter))].sort()
       return (
@@ -93,24 +156,60 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
               <span className="font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">
                 {t('group', { letter })} · {chosen.filter(id => teamById.get(id)?.group_letter === letter).length}/{perGroup}
               </span>
-              <div className="flex flex-wrap gap-2">
-                {teams.filter(x => x.group_letter === letter).map(team => chip(stage, team, false))}
+              {/* Two equal columns, as wide as the longest name needs; the predicted top two on the first row. */}
+              <div className="inline-grid max-w-full grid-cols-2 gap-2 self-start">
+                {groupTeams(letter).map(({ team, place }) => chip(stage, team, place))}
               </div>
             </div>
           ))}
         </div>
       )
     }
-    const previous = picks.stages[order[index - 1]] ?? []
-    const sorted = [...teams].sort((a, b) => Number(previous.includes(b.id)) - Number(previous.includes(a.id)))
-    return <div className="flex flex-wrap gap-2">{sorted.map(team => chip(stage, team, !previous.includes(team.id)))}</div>
+    const from = feeder(stage.stage, index)
+    const previous = from ? picks.stages[from] ?? [] : []
+    const byName = (a: Team, b: Team) => a.name.localeCompare(b.name)
+    // Teams picked for the round before come first in the suggestions.
+    const suggested = [...teams.filter(x => previous.includes(x.id)).sort(byName), ...teams.filter(x => !previous.includes(x.id)).sort(byName)]
+    const title = t(`title_${stage.stage}` as TextKey)
+    return (
+      <ol className="flex max-w-80 flex-col gap-2">
+        {Array.from({ length: stage.slots }, (_, slot) => {
+          const current = chosen[slot]
+          return (
+            <li key={`${slot}:${current ?? ''}`} className="flex items-center gap-3">
+              <span className="w-5 text-right font-mono text-[13px] text-ink-3 tabular-nums">{slot + 1}</span>
+              <TeamField
+                label={stage.slots === 1 ? title : t('slot', { stage: title, n: slot + 1 })}
+                placeholder={t('searchTeam')}
+                value={current === undefined ? undefined : teamById.get(current)}
+                options={suggested.filter(x => x.id === current || !chosen.includes(x.id))}
+                onCommit={id => onChange?.({ stage: stage.stage, remove: current, add: id })}
+              />
+            </li>
+          )
+        })}
+      </ol>
+    )
+  }
+
+  const counts = (stage: Stage) => split?.stages[stage] ?? {}
+  const share = (stage: Stage, id: number) => percent(Math.round(((counts(stage)[id] ?? 0) / (split?.players || 1)) * 100) / 100)
+
+  /** Top three for the one- and two-team stages; with more slots the top is everyone's sure things. */
+  const popular = (stage: StageConfig) => {
+    if (!split || stage.slots > 2) return null
+    const top = Object.entries(counts(stage.stage)).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    if (top.length === 0) return null
+    const list = top.map(([id]) => `${name(Number(id))} ${share(stage.stage, Number(id))}`).join(', ')
+    return <p className="mt-3 text-[13px] text-ink-3">{t('mostPicked', { list })}</p>
   }
 
   const result = (stage: StageConfig) => {
     const chosen = picks.stages[stage.stage] ?? []
     const known = reached[stage.stage] ?? new Set()
-    if (chosen.length === 0) return <p className="text-sm text-ink-3">–</p>
+    if (chosen.length === 0) return <><p className="text-sm text-ink-3">–</p>{popular(stage)}</>
     return (
+      <>
       <ul className="flex flex-wrap gap-2">
         {chosen.map(id => {
           const hit = known.has(id)
@@ -118,11 +217,14 @@ export function StagePicks({ picks, points, onChange }: { picks: Picks; points?:
           return (
             <li key={id} className={cn('flex h-8 items-center gap-2 rounded-full border px-3 text-[13px]', hit ? 'border-accent bg-accent-soft text-ink' : miss ? 'border-line text-ink-3 line-through' : 'border-line-strong text-ink-2')}>
               {name(id)}
+              {split && <span className="font-mono text-[11px] text-ink-3">{share(stage.stage, id)}</span>}
               {hit && <span className="font-mono text-xs">{format(points?.stages[stage.stage]?.[id] ?? 0)}</span>}
             </li>
           )
         })}
       </ul>
+      {popular(stage)}
+      </>
     )
   }
 

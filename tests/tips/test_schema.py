@@ -166,6 +166,21 @@ class ScoringTest(SchemaTestCase):
         self.assertEqual({n: r["medal_points"] for n, r in self.board(tid).items()},
                          {"Right": 3, "No champion": 0, "No bronze": 0, "No second": 0})
 
+    def test_top_scorer_scores_only_after_the_final(self):
+        tid, t = self.tournament()
+        ann = self.user("Ann")
+        self.join(ann)
+        self.question(tid, "top_scorer_goals", "number", 3, correct_number=5)
+        self.question(tid, "goals", "number", 3, correct_number=5)
+        for key in ("top_scorer_goals", "goals"):
+            self.bonus(tid, ann, key, answer_number=5)
+        final = self.match(tid, 1, "final", t["A"], t["D"])
+        self.deadline("mini", "-1 day")
+        bonus = lambda: self.board(tid)["Ann"]["bonus_points"]
+        self.assertEqual(bonus(), 0.75)  # N = 1: only "goals" counts, the running count does not
+        self.pg.execute("update tips.matches set home_score = 1, away_score = 0 where id = %s", (final,))
+        self.assertEqual(bonus(), 1.5)
+
     def test_ties_share_a_rank(self):
         tid, _ = self.tournament()
         m = self.match(tid, 1, "group", None, None, (0, 0))
@@ -330,7 +345,7 @@ class AccessTest(SchemaTestCase):
     def test_every_view_runs_as_its_caller(self):
         views = self.pg.execute(
             "select relname, reloptions from pg_class where relnamespace = 'tips'::regnamespace and relkind = 'v'").fetchall()
-        self.assertEqual(len(views), 8)
+        self.assertEqual(len(views), 11)
         self.assertEqual([v for v, options in views if options != ["security_invoker=true"]], [])
 
     def test_every_table_has_rls(self):
@@ -451,3 +466,104 @@ class AccessTest(SchemaTestCase):
         self.pg.execute("update tips.tournaments set status = 'archived'")
         self.denied(lambda: post(self.ann, self.a))
         self.assertEqual(len(self.ann.table("posts").delete().eq("id", first["id"]).execute().data), 1)
+
+
+class PickStatsTest(SchemaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.tid, self.t = self.tournament()
+        self.a, self.b, self.c = self.user("Ann"), self.user("Bob"), self.user("Cid")
+        for uid in (self.a, self.b, self.c):
+            self.join(uid)
+
+    def at(self, hours, no):
+        """A group match kicking off `hours` from now, without a result."""
+        return self.pg.execute(
+            """insert into tips.matches (tournament_id, match_no, stage, kickoff, home_team_id, away_team_id)
+               values (%s, %s, 'group', now() + %s * interval '1 hour', %s, %s) returning id""",
+            (self.tid, no, hours, self.t["A"], self.t["B"]),
+        ).fetchone()[0]
+
+    def result(self, match, home, away):
+        self.pg.execute("update tips.matches set home_score = %s, away_score = %s where id = %s", (home, away, match))
+
+    def test_split_is_secret_until_the_deadline(self):
+        m = self.at(48, 1)
+        for uid, pick in ((self.a, "1"), (self.b, "1"), (self.c, "X")):
+            self.match_pick(self.tid, uid, m, pick)
+        self.pick(self.tid, self.b, "sf", self.t["A"])
+        split = lambda who: {r["pick"]: r["players"] for r in who.table("match_pick_split").select("*").execute().data}
+        self.assertEqual(split(self.as_user(self.a)), {"1": 1})  # only her own pick
+        self.assertEqual(split(self.anon), {})
+        self.deadline("mini", "-1 second")
+        self.assertEqual(split(self.anon), {"1": 2, "X": 1})
+        self.assertEqual(self.anon.table("stage_pick_split").select("*").execute().data,
+                         [{"tournament_id": self.tid, "stage": "sf", "team_id": self.t["A"], "players": 1}])
+
+    def test_my_progress(self):
+        m = self.at(48, 1)
+        self.at(49, 2)
+        self.question(self.tid, "goals", "number", 4)
+        self.match_pick(self.tid, self.a, m, "1")
+        self.pick(self.tid, self.a, "champion", self.t["A"])
+        self.bonus(self.tid, self.b, "goals", answer_number=3)
+        progress = lambda uid: self.as_user(uid).run("select json_agg(p) from tips.my_progress() p")
+        # 2 group matches + 4 + 2 + 1 + 1 stage slots + 1 question
+        self.assertEqual(progress(self.a), [{"tournament_id": self.tid, "picks": 2, "needed": 11}])
+        self.assertEqual(progress(self.b), [{"tournament_id": self.tid, "picks": 1, "needed": 11}])
+        self.assertIsNone(progress(self.user("Outsider")))
+        self.denied(lambda: self.anon.run("select json_agg(p) from tips.my_progress() p"))
+
+    def test_rank_snapshot_per_matchday(self):
+        day1 = [self.at(-50, 1), self.at(-47, 2)]
+        day2 = [self.at(-26, 3), self.at(-20, 4)]
+        for m in day1 + day2:
+            self.match_pick(self.tid, self.a, m, "1")
+            self.match_pick(self.tid, self.b, m, "2")
+        self.deadline("mini", "-3 days")
+        moves = lambda: {r["user_id"]: r["previous_rank"] for r in self.anon.table("rank_moves").select("*").execute().data}
+        snapshots = lambda: self.pg.execute("select count(distinct taken_before) from tips.rank_snapshots").fetchone()[0]
+
+        self.result(day1[0], 1, 0)  # Ann leads
+        self.result(day1[1], 1, 0)
+        self.assertEqual(snapshots(), 1)
+        self.assertEqual(moves(), {})  # the first snapshot is everyone at zero
+
+        self.result(day2[0], 0, 1)  # Bob catches up: a new matchday, so a new snapshot first
+        self.result(day2[1], 0, 1)  # same matchday, no new snapshot
+        self.assertEqual(snapshots(), 2)
+        self.assertEqual(moves(), {self.a: 1, self.b: 2, self.c: 2})
+
+        self.result(day2[1], 0, 2)  # a corrected score is not a new result
+        self.pg.execute("update tips.matches set home_score = null, away_score = null where id = %s", (day1[0],))
+        self.result(day1[0], 1, 0)  # re-entering an older result does not start a matchday either
+        self.assertEqual(snapshots(), 2)
+
+
+class SettingsTest(SchemaTestCase):
+    def test_sign_up_switch(self):
+        sign_up = lambda **more: self.pg.execute(
+            "insert into auth.users (raw_user_meta_data, email_confirmed_at, invited_at) values (%s, %s, %s)",
+            ('{"first_name": "New", "last_name": "Player"}', more.get("confirmed"), more.get("invited")),
+        )
+        anon = self.anon.table("settings")
+        self.assertEqual(anon.select("signups_open").execute().data, [{"signups_open": True}])
+        sign_up()
+        self.denied(lambda: anon.update({"signups_open": False}).execute())
+        self.denied(lambda: self.as_user(self.user("Ann")).table("settings").update({"signups_open": False}).execute())
+        self.service.table("settings").update({"signups_open": False}).eq("id", True).execute()
+        with self.assertRaises(Exception):
+            sign_up()
+        sign_up(confirmed="2026-12-04T00:00:00Z")  # made in the dashboard
+        sign_up(invited="2026-12-04T00:00:00Z")
+
+    def test_payments_are_for_the_admin_only(self):
+        tid, _ = self.tournament()
+        ann = self.user("Ann")
+        self.join(ann)
+        self.service.table("payments").insert({"tournament_id": tid, "user_id": ann}).execute()
+        for who in (self.anon, self.as_user(ann)):
+            self.denied(lambda: who.table("payments").select("*").execute())
+            self.denied(lambda: who.table("payments").insert({"tournament_id": tid, "user_id": ann}).execute())
+        self.as_user(ann).table("tournament_participants").delete().eq("user_id", ann).execute()
+        self.assertEqual(self.service.table("payments").select("*").execute().data, [])  # leaving drops it

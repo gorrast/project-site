@@ -198,6 +198,22 @@ def delete_account(user_id: UUID):
     return {"deleted": True}
 
 
+class SettingsBody(BaseModel):
+    signups_open: bool
+
+
+@router.get("/admin/settings", dependencies=admin_only)
+def get_settings():
+    return admin_db().table("settings").select("signups_open").single().execute().data
+
+
+@router.put("/admin/settings", dependencies=admin_only)
+def put_settings(body: SettingsBody):
+    """The sign-up switch. tips.handle_new_user enforces it, so it holds outside the sign-in page too."""
+    write(admin_db().table("settings").update({"signups_open": body.signups_open}).eq("id", True))
+    return {"signups_open": body.signups_open}
+
+
 @router.get("/admin/tournaments", dependencies=admin_only)
 def list_tournaments():
     rows = admin_db().table("tournaments").select("slug, name, status, prediction_deadline").execute().data
@@ -232,6 +248,7 @@ def get_admin_tournament(slug: str):
                 picks[row["user_id"]] = picks.get(row["user_id"], 0) + 1
 
     participants = by_tournament(db, "tournament_participants", tid, "user_id")
+    paid = {p["user_id"] for p in by_tournament(db, "payments", tid, "user_id", columns="user_id")}
     ids = [p["user_id"] for p in participants]
     names = {p["user_id"]: p["display_name"] for p in db.table("profiles").select("*").in_("user_id", ids).execute().data}
     secret = db.table("tournament_secrets").select("join_code").eq("tournament_id", tid).execute().data
@@ -247,7 +264,7 @@ def get_admin_tournament(slug: str):
         "bonus": questions,
         "picksTotal": sum(m["stage"] == "group" for m in matches) + sum(s["slots"] for s in stages) + len(active),
         "participants": sorted(
-            ({**p, "display_name": names[p["user_id"]], "picks": picks.get(p["user_id"], 0)} for p in participants),
+            ({**p, "display_name": names[p["user_id"]], "picks": picks.get(p["user_id"], 0), "paid": p["user_id"] in paid} for p in participants),
             key=lambda p: p["display_name"].lower(),
         ),
     }
@@ -377,6 +394,25 @@ def remove_participant(slug: str, user_id: UUID):
     if not removed:
         raise HTTPException(status_code=404, detail="Not a participant")
     return {"success": True}
+
+
+class PaidBody(BaseModel):
+    paid: bool
+
+
+@router.put("/admin/{slug}/participants/{user_id}/paid", dependencies=admin_only)
+def set_paid(slug: str, user_id: UUID, body: PaidBody):
+    """Payment happens outside the site; this only records it. Allowed after archiving too."""
+    db = admin_db()
+    key = {"tournament_id": get_tournament(db, slug)["id"], "user_id": str(user_id)}
+    joined = db.table("tournament_participants").select("user_id").eq("tournament_id", key["tournament_id"]).eq("user_id", key["user_id"]).execute().data
+    if not joined:
+        raise HTTPException(status_code=404, detail="Not a participant")
+    if body.paid:
+        db.table("payments").upsert(key, on_conflict="tournament_id,user_id").execute()
+    else:
+        db.table("payments").delete().eq("tournament_id", key["tournament_id"]).eq("user_id", key["user_id"]).execute()
+    return {"paid": body.paid}
 
 
 @router.post("/admin/{slug}/archive", dependencies=admin_only)

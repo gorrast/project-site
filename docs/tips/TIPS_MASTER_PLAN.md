@@ -488,8 +488,8 @@ app/tips/login/page.tsx                sign in / sign up / forgot password
 app/tips/account/page.tsx              first name and surname, new password
 app/tips/auth/confirm/route.ts         email-confirm and recovery token exchange, then redirect
 app/tips/[slug]/layout.tsx             tournament header, tab links, "archived" banner
-app/tips/[slug]/page.tsx               redirect: predictions before the deadline, leaderboard after
-app/tips/[slug]/predictions/page.tsx   account required
+app/tips/[slug]/page.tsx               redirect to the predictions tab
+app/tips/[slug]/predictions/page.tsx   account required; named Matches after the lock. Matches by group or by date (?view=), and after the lock how everyone picked, what each pick is worth and the five best chances
 app/tips/[slug]/status/page.tsx        groups / bracket toggle (every /tips page needs a sign-in)
 app/tips/[slug]/leaderboard/page.tsx   names need a sign-in
 app/tips/[slug]/social/page.tsx        account required
@@ -696,6 +696,12 @@ Fixes to the design:
 | 9.2 `odds_cache` | Not publicly readable | It is the provider's raw data, and only the simulation needs it |
 | 9.3 odds | Events that had kicked off when the odds were fetched are ignored | Live odds already know the score |
 | 6.1 `profiles` | `first_name` and `last_name` instead of a unique display name; `display_name` ("first last") is set by a trigger; readable by signed-in users only, and the export needs a sign-in | Real names (3 December 2026). Two players may share a name |
+
+| 6.1 `settings`, `payments`, `rank_snapshots` | New tables: the sign-up switch (checked in `handle_new_user`), the admin's "paid" note (service role only), the standings before each matchday's first result (a trigger on `matches`; a result more than 16 hours after the last snapshot starts a new matchday) | Added 4 December 2026, after comparing with another pool site |
+| 6.4 views | `match_pick_split`, `stage_pick_split` (how many made each pick; RLS keeps them to your own picks until the deadline) and `rank_moves`; function `my_progress()` for the /tips cards | Same |
+
+| 8.2 sync, 6.4 `v_bonus_points` | The sync stores each synced result's scorers in `matches.external_refs.scorers` (own goals and shootouts left out) and keeps the top scorer's goals in that question's `correct_number`. Until the final is played the count is provisional: the view does not score it, the site shows it as "so far", and the simulation treats it as a floor | Added 5 December 2026. Results entered by hand have no scorers |
+| 7 bonus answers | The other derivable answers are worked out in the browser (`lib/tips/bonusFacts.ts`) as "so far", and the admin's "Fill in from results" saves the settled ones after a confirm | Same |
 
 Choices the plan left open:
 

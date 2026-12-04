@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { authErrorKey, safeNext } from '@/lib/tips/auth'
+import { useLoad } from '@/lib/tips/hooks'
+import { fetchSignupsOpen } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
 import { CenterCard, cleanNames, Field, NameFields, Notice } from './ui'
 
@@ -21,6 +23,8 @@ export function AuthForm() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<TextKey | null>(null)
   const [sent, setSent] = useState(false)
+  // Unknown counts as open; the database refuses a sign-up when it is closed anyway.
+  const signupsOpen = useLoad('signups', fetchSignupsOpen).data !== false
 
   const go = (next: Mode) => {
     setMode(next)
@@ -43,6 +47,7 @@ export function AuthForm() {
     } else {
       const clean = cleanNames(names)
       if (!clean) return 'errNames'
+      if (!(await fetchSignupsOpen())) return 'signupsClosed'
       const { error } = await auth.signUp({ email, password, options: { data: clean, emailRedirectTo } })
       if (error) return authErrorKey(error)
     }
@@ -92,7 +97,9 @@ export function AuthForm() {
         <Button type="submit" disabled={busy}>{busy ? t('working') : action}</Button>
       </form>
       <div className="flex flex-col items-start">
-        {mode === 'signIn' && <Button variant="ghost" size="sm" onClick={() => go('signUp')}>{t('toSignUp')}</Button>}
+        {mode === 'signIn' && (signupsOpen
+          ? <Button variant="ghost" size="sm" onClick={() => go('signUp')}>{t('toSignUp')}</Button>
+          : <p className="px-3 py-1.5 text-[13px] text-ink-3">{t('signupsClosed')}</p>)}
         {mode === 'signIn' && <Button variant="ghost" size="sm" onClick={() => go('forgot')}>{t('forgot')}</Button>}
         {mode !== 'signIn' && <Button variant="ghost" size="sm" onClick={() => go('signIn')}>{t('toSignIn')}</Button>}
       </div>

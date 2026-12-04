@@ -26,6 +26,8 @@ const dict = {
   medals: 'Medals',
   bestFinish: 'Best',
   openUntil: 'Open until {date}',
+  picksLeft: '{left} of {total} predictions left',
+  picksComplete: 'Your predictions are complete',
   locked: 'Predictions are locked',
   archived: 'Finished',
 
@@ -45,6 +47,7 @@ const dict = {
   sendReset: 'Send link',
   toSignIn: 'Already have an account? Sign in',
   toSignUp: 'New here? Create an account',
+  signupsClosed: 'New accounts cannot be created right now.',
   working: 'Working…',
   checkMail: 'We sent a link to {email}. Open it to confirm the account. Check your spam folder if it does not arrive.',
   checkMailReset: 'If there is an account for {email}, we sent a link to it. Check your spam folder if it does not arrive.',
@@ -80,6 +83,7 @@ const dict = {
 
   // tournament shell
   tabPredictions: 'Predictions',
+  tabMatches: 'Matches',
   tabStatus: 'Status',
   tabLeaderboard: 'Leaderboard',
   tabSocial: 'Social',
@@ -90,6 +94,17 @@ const dict = {
 
   // predictions
   groupMatches: 'Group matches',
+  allMatches: 'Matches',
+  matchOrder: 'Order',
+  byGroup: 'By group',
+  byDate: 'By date',
+  byDateCaption: 'The group matches in the order they are played. 1 = home win, X = draw, 2 = away win.',
+  byDateLockedCaption: 'Every match in the order it is played. 1 = home win, X = draw, 2 = away win.',
+  lockedMatchesCaption: 'Percentages show how everyone picked. A right pick is worth more the fewer made it, and the five open matches where it is worth the most are marked as best chances.',
+  knockoutMarksCaption: 'Knockout teams are green when they were picked to get that far, red when not.',
+  groupRank: 'Predicted place in the group',
+  groupPoint: '{n} pt',
+  groupPoints: '{n} pts',
   groupMatchesCaption: '1 = home win, X = draw, 2 = away win. FIFA ranking in brackets.',
   group: 'Group {letter}',
   stagePicks: 'Knockout stages',
@@ -101,12 +116,26 @@ const dict = {
   allSaved: 'Everything is saved',
   saveError: "Couldn't save. Your last saved predictions are shown.",
   choose: 'Choose…',
+  slot: '{stage}, team {n}',
+  searchTeam: 'Select team',
   showPlayer: 'Show predictions from',
   correctAnswer: 'Correct answer: {answer}',
+  bonusSoFar: 'So far: {answer}',
+  bonusSettled: 'From the results: {answer}. It scores once the admin confirms it.',
   notScored: 'This question does not count.',
   pointsSuffix: 'p',
   medalBonus: 'Medal bonus',
   noPicks: 'Nobody has made predictions in this tournament.',
+  splitLabel: 'How everyone picked',
+  mostPicked: 'Most picked: {list}',
+  compareWith: 'Compare with',
+  compareNobody: 'Nobody',
+  compareSame: 'Same pick in {same} of {total} matches. Only the differences are listed.',
+  match: 'Match',
+  result: 'Result',
+  both: 'Both',
+  onlyOne: 'Only {name}',
+  question: 'Question',
   warnNotIn: '{team} is in {stage} but not in {previous}.',
   warnBronze: '{team} cannot both play the final and win the third-place match.',
   warnTitle: 'Your picks do not add up. That is allowed, but check that it is what you want.',
@@ -127,6 +156,14 @@ const dict = {
   title_bronze: 'Third-place winner',
   title_champion: 'Champion',
   title_bronze_match: 'Third-place match',
+
+  // matches (the predictions tab after the lock)
+  nextMatches: 'Go to the next matches',
+  sharedBy: '{n} of {total} picked it',
+  worthIfRight: 'worth {points} p if right',
+  bestChance: 'Best chance',
+  pickedToReach: 'picked to get this far',
+  notPickedToReach: 'not picked to get this far',
 
   // status
   groups: 'Groups',
@@ -153,6 +190,8 @@ const dict = {
   doneCount: '{done} of {total} done',
   leaderboardLive: '{played} of {total} matches played',
   nobodyYet: 'Nobody has joined yet.',
+  moveUp: 'Up {n} since the last matchday',
+  moveDown: 'Down {n} since the last matchday',
   matchesCol: 'Matches',
   stagesCol: 'Stages',
   bonusCol: 'Bonus',
@@ -183,6 +222,8 @@ export type TextKey = keyof typeof dict
 const LOCALE = 'en-GB'
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const dayFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' })
+const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
+const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
 const longDateFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 const pointsFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
 const percentFormat = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
@@ -192,6 +233,8 @@ const text = {
     dict[key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? '')),
   date: (iso: string) => dateFormat.format(new Date(iso)),
   day: (time: number) => dayFormat.format(time),
+  weekday: (iso: string) => weekdayFormat.format(new Date(iso)),
+  time: (iso: string) => timeFormat.format(new Date(iso)),
   longDate: (iso: string) => longDateFormat.format(new Date(iso)),
   points: (n: number) => pointsFormat.format(n),
   percent: (share: number) => percentFormat.format(share),

@@ -193,6 +193,33 @@ create table tips.post_likes (
   primary key (post_id, user_id)
 );
 
+-- One row. Readable by everyone so the sign-in page knows whether to offer sign-up.
+create table tips.settings (
+  id            boolean primary key default true check (id),
+  signups_open  boolean not null default true
+);
+insert into tips.settings default values;
+
+-- Who has paid the stake. No policies and no grants: service role (the admin panel) only.
+create table tips.payments (
+  tournament_id bigint not null,
+  user_id       uuid   not null,
+  paid_at       timestamptz not null default now(),
+  primary key (tournament_id, user_id),
+  foreign key (tournament_id, user_id) references tips.tournament_participants on delete cascade
+);
+
+-- The standings just before a matchday's first result, for the leaderboard's movement column.
+-- Written only by tips.snapshot_ranks.
+create table tips.rank_snapshots (
+  tournament_id bigint not null references tips.tournaments on delete cascade,
+  taken_before  timestamptz not null,   -- kickoff of the match whose result triggered it
+  user_id       uuid not null references tips.profiles on delete cascade,
+  rank          int not null,
+  total         numeric not null,
+  primary key (tournament_id, taken_before, user_id)
+);
+
 -- ------------------------------------------------------------
 -- Functions and triggers
 -- ------------------------------------------------------------
@@ -227,6 +254,12 @@ create trigger set_display_name before insert or update on tips.profiles
 create function tips.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- The sign-up switch. Self sign-ups arrive unconfirmed; accounts made in the dashboard arrive
+  -- confirmed or invited, so they still work. This relies on "Confirm email" being on.
+  if new.email_confirmed_at is null and new.invited_at is null
+     and not coalesce((select signups_open from tips.settings), true) then
+    raise exception 'sign-ups are closed';
+  end if;
   if new.raw_user_meta_data ? 'first_name' and new.raw_user_meta_data ? 'last_name' then
     insert into tips.profiles (user_id, first_name, last_name)
     values (new.id, btrim(new.raw_user_meta_data->>'first_name'), btrim(new.raw_user_meta_data->>'last_name'));
@@ -271,6 +304,38 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function tips.pick_counts(bigint) from public, anon;
 grant  execute on function tips.pick_counts(bigint) to authenticated;
+
+-- The caller's picks made and picks needed, per tournament they have joined. For the /tips cards.
+create function tips.my_progress() returns table (tournament_id bigint, picks bigint, needed bigint)
+language sql stable set search_path = '' as $$
+  select p.tournament_id,
+         (select c.picks from tips.pick_counts(p.tournament_id) c where c.user_id = p.user_id),
+         (select count(*) from tips.matches m where m.tournament_id = p.tournament_id and m.stage = 'group')
+       + (select coalesce(sum(s.slots), 0) from tips.tournament_stages s where s.tournament_id = p.tournament_id)
+       + (select count(*) from tips.bonus_questions q where q.tournament_id = p.tournament_id and q.active)
+  from tips.tournament_participants p
+  where p.user_id = (select auth.uid());
+$$;
+revoke execute on function tips.my_progress() from public, anon;
+grant  execute on function tips.my_progress() to authenticated;
+
+-- Before the first result of a matchday is written, keep the standings as they were. A result
+-- more than 16 hours after the last snapshot's match starts a new matchday; a day's matches fit
+-- well inside that, and the next day's first match is further away.
+create function tips.snapshot_ranks() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if old.home_score is null and new.home_score is not null
+     and not exists (select 1 from tips.rank_snapshots s
+                     where s.tournament_id = new.tournament_id and s.taken_before > new.kickoff - interval '16 hours') then
+    insert into tips.rank_snapshots (tournament_id, taken_before, user_id, rank, total)
+    select l.tournament_id, new.kickoff, l.user_id, l.rank, l.total
+    from tips.leaderboard l where l.tournament_id = new.tournament_id;
+  end if;
+  return new;
+end $$;
+create trigger snapshot_ranks before update of home_score on tips.matches
+  for each row execute function tips.snapshot_ranks();
 
 -- Decision F: only counts are enforced. Total per stage, and per group for the first knockout stage.
 -- The advisory lock makes one player's inserts wait for each other; without it, parallel
@@ -357,7 +422,11 @@ create view tips.v_bonus_points with (security_invoker = true) as
   join tips.bonus_questions q using (tournament_id, question_key)
   join tips.v_n n             using (tournament_id)
   where q.active
-    and coalesce(q.correct_number::text, q.correct_teams::text, q.correct_choices::text) is not null;
+    and coalesce(q.correct_number::text, q.correct_teams::text, q.correct_choices::text) is not null
+    -- The results sync keeps the top scorer's goals up to date; the count is provisional until the
+    -- final is played. Same rule in scripts/tips/model.py and lib/tips/bonusFacts.ts.
+    and (q.question_key <> 'top_scorer_goals' or exists (
+      select 1 from tips.matches f where f.tournament_id = b.tournament_id and f.stage = 'final' and f.home_score is not null));
 
 -- (d) Medal bonus, assumption 1
 create view tips.v_medal_points with (security_invoker = true) as
@@ -400,6 +469,24 @@ create view tips.career with (security_invoker = true) as
   from tips.tournament_history h join tips.profiles pr using (user_id)
   group by 1, 2;
 
+-- How everyone picked. Under RLS this is only the caller's own picks until the deadline.
+create view tips.match_pick_split with (security_invoker = true) as
+  select tournament_id, match_id, pick, count(*)::int as players
+  from tips.predictions_match group by 1, 2, 3;
+
+create view tips.stage_pick_split with (security_invoker = true) as
+  select tournament_id, stage, team_id, count(*)::int as players
+  from tips.predictions_advancement group by 1, 2, 3;
+
+-- Rank before the latest matchday. Empty until a snapshot has points in it: before the first
+-- matchday everyone is level, so there is no movement to show.
+create view tips.rank_moves with (security_invoker = true) as
+  select s.tournament_id, s.user_id, s.rank as previous_rank
+  from tips.rank_snapshots s
+  where s.taken_before = (select max(x.taken_before) from tips.rank_snapshots x where x.tournament_id = s.tournament_id)
+    and exists (select 1 from tips.rank_snapshots x
+                where x.tournament_id = s.tournament_id and x.taken_before = s.taken_before and x.total > 0);
+
 -- ------------------------------------------------------------
 -- Row level security
 -- ------------------------------------------------------------
@@ -419,6 +506,9 @@ alter table tips.bonus_questions         enable row level security;
 alter table tips.predictions_bonus       enable row level security;
 alter table tips.posts                   enable row level security;
 alter table tips.post_likes              enable row level security;
+alter table tips.settings                enable row level security;
+alter table tips.payments                enable row level security;   -- no policies: service role only
+alter table tips.rank_snapshots          enable row level security;
 
 create policy read_published on tips.tournaments for select to anon, authenticated using (status <> 'draft');
 
@@ -430,6 +520,8 @@ create policy read_all on tips.teams                   for select to anon, authe
 create policy read_all on tips.tournament_teams        for select to anon, authenticated using (true);
 create policy read_all on tips.matches                 for select to anon, authenticated using (true);
 create policy read_all on tips.bonus_questions         for select to anon, authenticated using (true);
+create policy read_all on tips.settings                for select to anon, authenticated using (true);
+create policy read_all on tips.rank_snapshots          for select to anon, authenticated using (true);
 
 -- Accounts made outside /tips sign-up (other features, the dashboard) create their profile on first visit.
 create policy create_own on tips.profiles for insert to authenticated
@@ -481,7 +573,7 @@ create policy delete_own on tips.post_likes for delete to authenticated using (u
 
 grant usage on schema tips to anon, authenticated, service_role;
 grant select on all tables in schema tips to anon, authenticated;
-revoke all on tips.tournament_secrets from anon, authenticated;
+revoke all on tips.tournament_secrets, tips.payments from anon, authenticated;
 grant insert, update, delete on tips.predictions_match, tips.predictions_advancement,
       tips.predictions_bonus to authenticated;
 -- Column grants: a post's id and timestamp are the database's, not the author's.

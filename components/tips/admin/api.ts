@@ -8,7 +8,7 @@ export interface AdminData {
   matches: Match[]
   bonus: BonusQuestion[]
   picksTotal: number
-  participants: { user_id: string; display_name: string; joined_at: string; picks: number }[]
+  participants: { user_id: string; display_name: string; joined_at: string; picks: number; paid: boolean }[]
 }
 
 export const ADMIN = '/api/tips/admin'

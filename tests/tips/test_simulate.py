@@ -164,6 +164,16 @@ class ModelTest(unittest.TestCase):
         self.assertNotIn("new", s)
         self.assertIn("new", gha.call_args.args[1])
 
+    def test_top_scorer_count_is_a_floor_until_the_final(self):
+        q = next(q for q in self.data["bonus"] if q["question_key"] == "top_scorer_goals")
+        q["correct_number"] = 6
+        s = Model(self.data).simulate(self.rng, 4000)["bonus"]["top_scorer_goals"]
+        self.assertEqual(s.min(), 6)  # never below the count so far
+        self.assertTrue((s > 6).any())  # and still uncertain
+        final = next(m for m in self.data["matches"] if m["stage"] == "final")
+        final.update(home_team_id=self.id["ESP"], away_team_id=self.id["ENG"], home_score=1, away_score=0)
+        self.assertEqual(set(Model(self.data).simulate(self.rng, 100)["bonus"]["top_scorer_goals"]), {6})
+
     def test_best_third_formats_are_refused(self):
         self.data["tournament"] = {**self.data["tournament"], "best_thirds": 8}
         with self.assertRaises(NotImplementedError):
@@ -426,4 +436,4 @@ class SimulationTest(TipsTestCase):
         self.pg.execute(guide.split("stays in the all-time table")[1].split("```sql")[1].split("```")[0])
         tables = [r[0] for r in self.pg.execute("select relname from pg_class where relnamespace = 'tips'::regnamespace and relkind = 'r'").fetchall()]
         left = {t for t in tables if self.pg.execute(f"select count(*) from tips.{t}").fetchone()[0]}
-        self.assertEqual(left, {"profiles", "teams"})  # shared between tournaments
+        self.assertEqual(left, {"profiles", "teams", "settings"})  # shared between tournaments
