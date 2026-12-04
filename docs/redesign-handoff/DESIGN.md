@@ -99,7 +99,7 @@ Every text pairing below was checked at 4.5:1 or better on `--page`, `--surface`
 
 Expose these to Tailwind under `@theme inline` (`--color-page`, `--color-surface`, `--color-ink-2`, `--color-accent`, …) so the markup reads `bg-surface text-ink-2 border-line`. Don't use raw Tailwind palette classes (`gray-*`, `blue-*`, `purple-*`) or `dark:` pairs in feature code. The tokens already switch with the theme.
 
-Every project's `layout.tsx` wraps its page in `<div data-project="bbc">` (or `fpl`, `playpilot`, `food`, `tips`). The home page, the index, admin and login use `data-project="home"`, which is Electric Blue.
+Every project's `layout.tsx` wraps its page in `<div data-project="bbc">` (or `fpl`, `playpilot`, `food`, `tips`). The home page, the index, admin and login use `data-project="home"`, which is Electric Blue. One exception: the players' sign-in page at `/tips/login` keeps Pitch Lime.
 
 ### Pop colours
 
@@ -261,4 +261,4 @@ Sentence case. Plain statements of what a figure is: "Gameweek 9 of 38", "Ranked
 - **FPL Predictions:** follow `FPL Predictions.dc.html`. Left-aligned hero with League ID field, "Load league" primary button and My team select; three stat cards (your XI, opponent, projected edge) plus the roster-staleness note; your XI and the opponent's XI as two pitches side by side with benches in auto-sub order; the players table with position segmented control, club select, "Available only" chip, sortable Player/Chance/xPts, and your players highlighted. Replaces `Pitch.tsx`'s green gradient and the stacked my-team/opponent pitch.
 - **PlayPilot:** shared shell, a username field with a "Generate" primary button, an All/Movies/TV segmented control, and histogram bars in `--accent` with the selected bar full strength and the others at 35%. Design it from these rules as you go.
 - **Food Expenses:** follow `Food Expenses.dc.html`. Hero with month stepper and Export CSV (only on This month and Receipts), four tabs, consumer colours from the `--c-*` tokens, stat cards in mono, the fair-share bar, reports with a This month / All time scope, the trends chart with a readout line instead of a floating tooltip, receipts with S/H/B assign controls and keyboard hints, and products with defaults that only affect future imports. Replaces every hardcoded hex in `components/ica-tracking/colors.ts`.
-- **Admin / login:** a centered 400px card with fields and one primary button, using `data-project="home"`.
+- **Admin / login:** a centered 400px card with fields and one primary button, using `data-project="home"` (except `/tips/login`, in the tips colour).
