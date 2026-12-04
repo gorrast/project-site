@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
+import { Lock } from 'lucide-react'
 import { motion } from 'motion/react'
 import { MetricGroup, RevealHeading, RevealSection, quietItemProps } from '@/components/ui/Motion'
 import { SectionHeading } from '@/components/SectionHeading'
@@ -32,6 +33,18 @@ const projects = [
     cta: 'See this week',
   },
   {
+    id: 'tips',
+    title: 'Tips',
+    kind: 'Prediction pool',
+    href: '/tips',
+    image: '/tips_project.png',
+    description:
+      'A prediction pool for football tournaments: every match, the knockout teams and bonus questions, picked before kickoff. The fewer who get a pick right, the more it is worth.',
+    tags: 'Football · Statistics · Supabase',
+    status: "Next up · Women's World Cup 2027",
+    cta: 'Make your predictions',
+  },
+  {
     id: 'playpilot',
     title: 'PlayPilot Compare',
     kind: 'Prototype',
@@ -53,10 +66,21 @@ const projects = [
     tags: 'Household · Kivra',
     status: 'Private · two users',
     cta: 'Open tracker',
+    locked: true,
   },
 ]
 
 const number = (i: number) => String(i + 1).padStart(2, '0')
+
+/** Next to the title of a project that needs an account. */
+function Locked({ className }: { className?: string }) {
+  return (
+    <span title="Account needed" className={className}>
+      <Lock aria-hidden className="size-full" />
+      <span className="sr-only">(account needed)</span>
+    </span>
+  )
+}
 
 export default function HomePage() {
   return (
@@ -69,8 +93,8 @@ export default function HomePage() {
               Things I&apos;ve been building
             </RevealHeading>
             <p className="max-w-[560px] text-lg leading-[1.6] text-pretty text-ink-2">
-              Fantasy football stats and a model that predicts points, a comparison tool for PlayPilot profiles, and a
-              grocery tracker built on our Kivra receipts.
+              Fantasy football stats and a model that predicts points, a prediction pool for football tournaments, a
+              comparison tool for PlayPilot profiles, and a grocery tracker built on our Kivra receipts.
             </p>
           </div>
           <nav aria-label="Project index" className="flex flex-col border-t border-line">
@@ -83,7 +107,10 @@ export default function HomePage() {
               >
                 <span className="font-mono text-xs text-ink-3">{number(i)}</span>
                 <span className="size-2.5 rounded-full bg-accent" />
-                <span className="truncate text-[15px] font-medium">{p.title}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[15px] font-medium">{p.title}</span>
+                  {p.locked && <Locked className="size-3.5 flex-none text-ink-3" />}
+                </span>
                 <span className="font-mono text-[11px] tracking-[0.06em] whitespace-nowrap text-ink-3 uppercase">{p.kind}</span>
               </Link>
             ))}
@@ -114,6 +141,7 @@ export default function HomePage() {
                     <span className="flex items-center gap-2.5">
                       <span className="size-2.5 flex-none rounded-full bg-accent" />
                       <span className="font-display text-2xl leading-[1.15] font-semibold tracking-[-0.02em]">{p.title}</span>
+                      {p.locked && <Locked className="size-[18px] flex-none text-ink-3" />}
                     </span>
                     <span className="text-sm leading-[1.6] text-pretty text-ink-2">{p.description}</span>
                     <span className="font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">{p.tags}</span>

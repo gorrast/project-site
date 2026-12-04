@@ -3,7 +3,8 @@ import { AuthForm } from '@/components/tips/AuthForm'
 
 export default function Page() {
   return (
-    <div data-project="home">
+    // The tips colour, unlike the other sign-in pages (DESIGN.md › Admin / login).
+    <div data-project="tips">
       <Suspense>
         <AuthForm />
       </Suspense>
