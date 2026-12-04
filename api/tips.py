@@ -103,9 +103,109 @@ def write(query):
 
 
 # ---------------------------------------------------------------------------
-# Auth
+# Accounts (declared before /admin/{slug}, so "users" and "tournaments" are not slugs)
 # ---------------------------------------------------------------------------
-# Admin
+
+# Accounts live in Supabase Auth, which only the service key can read. Thin wrappers so tests can
+# stand in for Auth.
+BAN_FOREVER = "876000h"  # about 100 years; Supabase has no permanent ban
+
+
+def auth_users() -> list:
+    users, page = [], 1
+    while True:
+        batch = admin_client().auth.admin.list_users(page=page, per_page=1000)
+        users += batch
+        if len(batch) < 1000:
+            return users
+        page += 1
+
+
+def auth_user(user_id: str):
+    try:
+        return admin_client().auth.admin.get_user_by_id(user_id).user
+    except Exception:
+        return None
+
+
+def set_banned(user_id: str, banned: bool) -> None:
+    admin_client().auth.admin.update_user_by_id(user_id, {"ban_duration": BAN_FOREVER if banned else "none"})
+
+
+def delete_auth_user(user_id: str) -> None:
+    admin_client().auth.admin.delete_user(user_id)
+
+
+def account_roles(user) -> list[str]:
+    return (user.app_metadata or {}).get("roles") or []
+
+
+def is_banned(user) -> bool:
+    until = user.banned_until
+    return bool(until) and datetime.fromisoformat(until.replace("Z", "+00:00")) > datetime.now(timezone.utc)
+
+
+def plain_account(user_id: UUID):
+    """The account, if it may be banned or deleted from here: accounts with a role only change with SQL."""
+    user = auth_user(str(user_id))
+    if user is None:
+        raise HTTPException(status_code=404, detail="No such account")
+    if account_roles(user):
+        raise HTTPException(status_code=409, detail="Accounts with a role are changed with SQL, not here")
+    return user
+
+
+@router.get("/admin/users", dependencies=admin_only)
+def list_accounts():
+    db = admin_db()
+    profiles = {p["user_id"]: p for p in fetch_all(lambda: db.table("profiles").select("user_id, first_name, last_name").order("user_id"))}
+    joined: dict[str, int] = {}
+    for row in fetch_all(lambda: db.table("tournament_participants").select("user_id, tournament_id").order("user_id").order("tournament_id")):
+        joined[row["user_id"]] = joined.get(row["user_id"], 0) + 1
+    accounts = [
+        {
+            "id": u.id,
+            "email": u.email,
+            "first_name": profiles.get(u.id, {}).get("first_name"),
+            "last_name": profiles.get(u.id, {}).get("last_name"),
+            "created_at": u.created_at.isoformat(),
+            "last_sign_in_at": u.last_sign_in_at.isoformat() if u.last_sign_in_at else None,
+            "banned": is_banned(u),
+            "roles": account_roles(u),
+            "tournaments": joined.get(u.id, 0),
+        }
+        for u in auth_users()
+    ]
+    return {"users": sorted(accounts, key=lambda a: a["created_at"], reverse=True)}
+
+
+class BanBody(BaseModel):
+    banned: bool
+
+
+@router.put("/admin/users/{user_id}/ban", dependencies=admin_only)
+def ban_account(user_id: UUID, body: BanBody):
+    plain_account(user_id)
+    set_banned(str(user_id), body.banned)
+    return {"banned": body.banned}
+
+
+@router.delete("/admin/users/{user_id}", dependencies=admin_only)
+def delete_account(user_id: UUID):
+    """Removes the account and, through the foreign keys, its profile, picks, posts and history."""
+    plain_account(user_id)
+    delete_auth_user(str(user_id))
+    return {"deleted": True}
+
+
+@router.get("/admin/tournaments", dependencies=admin_only)
+def list_tournaments():
+    rows = admin_db().table("tournaments").select("slug, name, status, prediction_deadline").execute().data
+    return {"tournaments": sorted(rows, key=lambda t: t["prediction_deadline"], reverse=True)}
+
+
+# ---------------------------------------------------------------------------
+# Admin, per tournament
 # ---------------------------------------------------------------------------
 
 

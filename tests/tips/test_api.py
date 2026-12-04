@@ -4,6 +4,8 @@ import base64
 import io
 import json
 import os
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
@@ -289,6 +291,71 @@ class TournamentTest(ApiTestCase):
             with patch.dict(os.environ, {"GITHUB_DISPATCH_TOKEN": "t"}), patch("api.tips.requests.post", return_value=Mock(status_code=status)) as post:
                 self.assertEqual(self.http.post(self.url("/simulate")).status_code, expected)
                 self.assertEqual(post.call_args.kwargs["json"]["inputs"], {"mode": "simulate_only", "slug": "test2023"})
+
+
+class AccountsTest(ApiTestCase):
+    """Supabase Auth is stood in for by `self.accounts`; the database side is real."""
+
+    def setUp(self):
+        super().setUp()
+        self.accounts = {}
+        fakes = {
+            "auth_users": lambda: list(self.accounts.values()),
+            "auth_user": lambda uid: self.accounts.get(uid),
+            "set_banned": lambda uid, banned: setattr(self.accounts[uid], "banned_until", "2126-01-01T00:00:00Z" if banned else None),
+            "delete_auth_user": self.delete,
+        }
+        for name, fake in fakes.items():
+            p = patch(f"api.tips.{name}", fake)
+            p.start()
+            self.addCleanup(p.stop)
+        self.login("tips_admin")
+
+    def account(self, name, *roles):
+        uid = self.player(name) if name else str(self.pg.execute("insert into auth.users default values returning id").fetchone()[0])
+        self.accounts[uid] = SimpleNamespace(
+            id=uid, email=f"{(name or 'x').split()[0].lower()}@example.com", app_metadata={"roles": list(roles)},
+            created_at=datetime(2026, 12, len(self.accounts) + 1, tzinfo=timezone.utc), last_sign_in_at=None, banned_until=None,
+        )
+        return uid
+
+    def delete(self, uid):
+        self.pg.execute("delete from auth.users where id = %s", (uid,))
+        del self.accounts[uid]
+
+    def test_list(self):
+        ann, _, boss = self.account("Ann"), self.account(None), self.account("Boss", "god")
+        users = self.ok(self.http.get(f"{A}/users"))["users"]
+        self.assertEqual([u["id"] for u in users][0], boss)  # newest first
+        row = next(u for u in users if u["id"] == ann)
+        self.assertEqual((row["first_name"], row["last_name"], row["email"], row["tournaments"], row["banned"]), ("Ann", "T", "ann@example.com", 1, False))
+        self.assertEqual(next(u for u in users if u["first_name"] is None)["tournaments"], 0)  # no profile yet
+
+    def test_ban_and_unban(self):
+        ann = self.account("Ann")
+        self.ok(self.http.put(f"{A}/users/{ann}/ban", json={"banned": True}))
+        self.assertTrue(next(u for u in self.ok(self.http.get(f"{A}/users"))["users"] if u["id"] == ann)["banned"])
+        self.ok(self.http.put(f"{A}/users/{ann}/ban", json={"banned": False}))
+        self.assertFalse(next(u for u in self.ok(self.http.get(f"{A}/users"))["users"] if u["id"] == ann)["banned"])
+
+    def test_delete_removes_everything_the_account_had(self):
+        ann = self.account("Ann")
+        self.service.table("predictions_match").insert({"tournament_id": self.tid, "user_id": ann, "match_id": self.match(1)["id"], "pick": "1"}).execute()
+        self.ok(self.http.delete(f"{A}/users/{ann}"))
+        for table in ("profiles", "tournament_participants", "predictions_match"):
+            self.assertEqual(self.pg.execute(f"select count(*) from tips.{table} where user_id = %s", (ann,)).fetchone()[0], 0, table)
+
+    def test_accounts_with_a_role_are_off_limits(self):
+        for role in ("god", "tips_admin", "kivra_admin"):
+            uid = self.account(f"R {role}", role)
+            self.refused(self.http.put(f"{A}/users/{uid}/ban", json={"banned": True}), 409)
+            self.refused(self.http.delete(f"{A}/users/{uid}"), 409)
+        self.refused(self.http.delete(f"{A}/users/00000000-0000-0000-0000-000000000000"), 404)
+        self.refused(self.http.delete(f"{A}/users/not-a-uuid"), 422)
+
+    def test_tournaments_include_drafts(self):
+        self.pg.execute("update tips.tournaments set status = 'draft'")
+        self.assertEqual([t["slug"] for t in self.ok(self.http.get(f"{A}/tournaments"))["tournaments"]], ["test2023"])
 
 
 class PublicTest(ApiTestCase):
