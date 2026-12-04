@@ -1,10 +1,10 @@
 # Tips master plan (wigh.nu/tips)
 
-> Planning document, written 15 November 2026. Nothing here is implemented yet. The build follows the milestones in section 11.
+> Planning document, written 15 November 2026. Both stages were implemented in December 2026, see section 13 for where the code differs from this plan. The manual setup steps are in [SETUP.md](SETUP.md). The SQL in section 6 is the original design; `docs/schemas/tips-schema.sql` is what runs.
 
 ## 1. Context
 
-A football prediction pool ("tips") at `wigh.nu/tips`, replacing the Excel form the group has used for Euros and World Cups (`docs/tips/VM-tips 2026 - Formulär.xlsm`). The first tournament is a trial: the FIFA Women's World Cup 2027 in Brazil (32 teams, 8 groups of 4, top two to a round of 16, 64 matches, third-place match, 24 June to 25 July 2027). Later tournaments use other formats (24-team Euros, 48-team World Cups), so schema and routes are multi-tournament and multi-format from the start.
+A football prediction pool ("tips") at `wigh.nu/tips`, replacing the Excel form the group has used for Euros and World Cups (removed from the repo on 3 December 2026: it held personal data). The first tournament is a trial: the FIFA Women's World Cup 2027 in Brazil (32 teams, 8 groups of 4, top two to a round of 16, 64 matches, third-place match, 24 June to 25 July 2027). Later tournaments use other formats (24-team Euros, 48-team World Cups), so schema and routes are multi-tournament and multi-format from the start.
 
 The work is split in two stages:
 
@@ -23,10 +23,10 @@ The work is split in two stages:
 | D | Supabase | Same project, new `tips` schema next to `fpl` and `ica`. **Before sign-up is enabled the ICA policies must be fixed** (section 3). |
 | E | Joining | Anyone can create an account. Joining a tournament needs a per-tournament join code, checked in the database. Admin can remove a participant; scores recompute because they are views. |
 | F | Stage picks | Free picks like the spreadsheet: only the number of teams per stage is enforced, not consistency between stages. |
-| G | Language | Swedish and English, switchable. Team names and bonus question texts exist in both. |
+| G | Language | English only (changed 3 December 2026). Swedish, if added later, goes through an i18n library, not extra database columns. |
 | H | Last match with 4+ goals | Kept, as a **choice** question (final / bronze match / a semi-final / a quarter-final / earlier or none), exact match, like the spreadsheet. In Stage 2 it is simulated with one historical base rate per knockout match, so it needs no scoreline model. |
 | I | Bonus definitions | Texts and hints stay in code (`lib/tournaments/<slug>/bonusQuestions.ts`). **Answer type, tolerance, active flag and correct answer live in the database** (`tips.bonus_questions`), because the SQL scoring views (decision 14) and the Python simulation both need them. This merges the planned `tournament_bonus_answers` table into one. |
-| J | API placement | Player-facing reads and writes go straight from the browser to Supabase with the user's session, so RLS is the enforcement. Admin actions go through the existing FastAPI app with the shared admin cookie pattern. |
+| J | API placement | Player-facing reads and writes go straight from the browser to Supabase with the user's session, so RLS is the enforcement. Admin actions go through the existing FastAPI app; since 3 December 2026 they need a Supabase Auth account with the `tips_admin` role (or `god` with a two-step login), see `api/admin_auth.py`. |
 
 ### 2.2 Assumptions (say so if any is wrong)
 
@@ -34,7 +34,7 @@ The work is split in two stages:
 2. **Doubling:** picks for quarter-final, semi-final, final, bronze winner and champion all score double. Only the first knockout round (and the round of 16 in 48-team formats) is single.
 3. **N** = everyone who has joined the tournament. Missing picks score 0. No-shows are removed by the admin.
 4. **Ties** share a rank (1, 1, 3), so two players can both get gold.
-5. **After the deadline** everyone's picks are readable by anyone, logged in or not. The public leaderboard needs them, and display names are public there anyway.
+5. **After the deadline** everyone's picks are readable by anyone, logged in or not. Names are not: profiles hold first name and surname and are readable by signed-in users only (changed 3 December 2026), so picks without names say little.
 6. **Money** (stake, 50/30/20 split) stays outside the site.
 7. **Goals** in bonus questions include extra time and exclude penalty shootouts, as in the spreadsheet.
 8. **Team-answer questions can have several correct answers** (two teams tied for most goals). All tied answers score full points.
@@ -66,6 +66,7 @@ Routes and tabs (1 to 5), Supabase Auth with email, display name, password and v
 | Supabase Auth email | Built-in: 2 per hour, team addresses only. With custom SMTP: 30 per hour by default, adjustable. |
 | GitHub Actions | Repo is public: free minutes, but scheduled workflows are disabled after 60 days without repository activity. Shortest interval 5 minutes. |
 | the-odds-api | Free: 500 credits per month. Cost = markets × regions per call. `/v4/sports` is free but needs a key. 25 bookmakers in `eu`. |
+| Gmail SMTP | Free account: about 500 recipients per day (third-party figure; Google publishes only its Workspace limits). Needs an app password, which needs 2-Step Verification. |
 | Resend | Free: 3,000 emails per month, 100 per day. |
 | ESPN (unofficial) | `site.api.espn.com/apis/site/v2/sports/soccer/fifa.wwc/scoreboard?dates=YYYYMMDD` returns Women's World Cup results with goal minutes. Checked against the 2023 final. No key, no guarantee. |
 
@@ -74,14 +75,14 @@ Routes and tabs (1 to 5), Supabase Auth with email, display name, password and v
 ```
 Browser ── supabase-js (user session, RLS) ──► Supabase  schema `tips`
    │                                               ▲   ▲
-   └── /api/tips/admin/* ─► FastAPI (admin cookie, service key)
+   └── /api/tips/admin/* ─► FastAPI (tips_admin role, service key)
                                                        │
 GitHub Actions ── scripts/tips/*.py (service key) ─────┘   results sync, Stage 2 simulation
 Vercel cron (daily) ─► /api/tips/keepalive                 keeps Supabase awake
 ```
 
 - **Player side:** client components using `createSupabaseBrowserClient()` (`lib/supabase/client.ts`, exists, currently unused) with `.schema('tips')`. No `proxy.ts`; the session lives and refreshes in the browser. One server route handler exchanges email-confirmation and password-reset tokens.
-- **Admin side:** new `api/tips.py` `APIRouter(prefix="/api/tips")`, included in `api/index.py`, with a rewrite in `vercel.json`, exactly as CLAUDE.md prescribes. Auth reuses `require_admin_cookie`, `authenticate_admin`, `set_admin_cookie` from `api/admin_auth.py` with its own cookie name `tips_admin_session` (same shape as `api/ica_tracking.py:24`). Data access through `admin_client()` from `api/clients.py`.
+- **Admin side:** new `api/tips.py` `APIRouter(prefix="/api/tips")`, included in `api/index.py`, with a rewrite in `vercel.json`, exactly as CLAUDE.md prescribes. Auth: `require_role("tips_admin")` from `api/admin_auth.py` (Supabase Auth roles; `god` with a two-step login also passes). Data access through `admin_client()` from `api/clients.py`.
 - **Scripts:** `scripts/tips/*.py` use `from api import admin_client`, run by GitHub Actions modelled on `.github/workflows/bluebaycup-update.yml` (uv, concurrency group, ntfy push).
 - **Before writing Next.js code:** read `node_modules/next/dist/docs/` as `AGENTS.md` requires (Next 16).
 
@@ -156,8 +157,7 @@ create table tips.tournament_history (
 create table tips.teams (
   id      bigint generated always as identity primary key,
   code    text not null unique,     -- FIFA code, or a placeholder code such as 'IC1'
-  name_sv text not null,
-  name_en text not null
+  name    text not null
 );
 
 create table tips.tournament_teams (
@@ -334,7 +334,7 @@ RLS is enabled on every table in `tips`.
 |---|---|---|
 | `tournaments` | anyone, `status <> 'draft'` | service role |
 | `tournament_secrets` | nobody | service role |
-| `tournament_stages`, `teams`, `tournament_teams`, `matches`, `bonus_questions`, `tournament_history`, `tournament_participants`, `profiles` | anyone | service role, except: `profiles` owner may update `display_name`; `tournament_participants` owner may delete their own row before lock (leaving also deletes their picks) |
+| `tournament_stages`, `teams`, `tournament_teams`, `matches`, `bonus_questions`, `tournament_history`, `tournament_participants`; `profiles` (signed-in users only) | anyone | service role, except: `profiles` owner may insert their own row and update `first_name`, `last_name`; `tournament_participants` owner may delete their own row before lock (leaving also deletes their picks) |
 | `predictions_match`, `predictions_advancement`, `predictions_bonus` | own rows, or everyone once `tips.is_locked(tournament_id)` | owner only, only while not locked |
 | `posts`, `post_likes` | signed-in users | insert as yourself if you are a participant; delete your own |
 
@@ -485,15 +485,16 @@ Tolerances are seed data and can be tuned before predictions open.
 app/tips/layout.tsx                    data-project="tips" (new pop colour: add --a-tips to DESIGN.md first, then globals.css)
 app/tips/page.tsx                      career table + tournament list
 app/tips/login/page.tsx                sign in / sign up / forgot password
-app/tips/account/page.tsx              display name, new password
+app/tips/account/page.tsx              first name and surname, new password
 app/tips/auth/confirm/route.ts         email-confirm and recovery token exchange, then redirect
-app/tips/[slug]/layout.tsx             tournament header, tab links, language switch, "archived" banner
+app/tips/[slug]/layout.tsx             tournament header, tab links, "archived" banner
 app/tips/[slug]/page.tsx               redirect: predictions before the deadline, leaderboard after
 app/tips/[slug]/predictions/page.tsx   account required
-app/tips/[slug]/status/page.tsx        public; groups / bracket toggle
-app/tips/[slug]/leaderboard/page.tsx   public
+app/tips/[slug]/status/page.tsx        groups / bracket toggle (every /tips page needs a sign-in)
+app/tips/[slug]/leaderboard/page.tsx   names need a sign-in
 app/tips/[slug]/social/page.tsx        account required
-app/tips/[slug]/admin/page.tsx         shared admin login
+app/tips/admin/page.tsx                admin overview: tournaments, accounts (ban, delete); tips_admin role
+app/tips/admin/[slug]/page.tsx         one tournament's admin panel
 ```
 
 `components/tips/`
@@ -508,7 +509,7 @@ app/tips/[slug]/admin/page.tsx         shared admin login
 | `Feed` | Posts, one level of replies, likes | |
 | `admin/*` | Tabs: Results, Bonus answers, Participants, Tournament | `LoginCard`, patterns from `app/bluebaycup/admin/page.tsx` |
 
-`lib/tips/queries.ts` (typed queries), `lib/tips/i18n.ts` (one `{ sv, en }` dictionary, a `useT()` hook, choice stored in a `tips_lang` cookie, default Swedish; no i18n library), `lib/tournaments/<slug>/bonusQuestions.ts` (text and hints in both languages, choice options), `lib/tournaments/index.ts` (registry by slug).
+`lib/tips/queries.ts` (typed queries), `lib/tips/text.ts` (English UI strings by key and date/number formatters behind a `useT()` hook, so a real i18n library can replace it later), `lib/tournaments/<slug>/bonusQuestions.ts` (text, hints and choice options), `lib/tournaments/index.ts` (registry by slug).
 
 Shortcuts taken on purpose: group standings use points, goal difference, goals scored only (the admin or the sync sets the real knockout fixtures, so a wrong tie-break in the table cannot affect scoring); a non-blocking warning, not an error, when stage picks are inconsistent.
 
@@ -524,7 +525,7 @@ Shortcuts taken on purpose: group standings use points, goal difference, goals s
 | `PUT /api/tips/admin/{slug}/bonus/{question_key}` | Correct answer, `active` |
 | `DELETE /api/tips/admin/{slug}/participants/{user_id}` | Remove a participant and their picks |
 | `POST /api/tips/admin/{slug}/archive` | Section 8.3 |
-| `GET /api/tips/{slug}/export.xlsx` | Public, on demand, built with the **anon** client so RLS decides what it may contain |
+| `GET /api/tips/{slug}/export.xlsx` | The admin (cookie), or a signed-in player sending their own access token, so RLS decides what it may contain. Not public: it holds names |
 | `GET /api/tips/keepalive` | One trivial select, called by Vercel cron |
 
 New tournaments are created by a seed script, not an admin form: `scripts/tips/seed.py <slug>` reads `scripts/tips/data/<slug>.json` (tournament, stages, teams, groups, matches with bracket sources, bonus questions) and upserts. It is safe to re-run, which is how placeholders and FIFA ranks get updated. It refuses a deadline later than the first kickoff.
@@ -533,15 +534,14 @@ New tournaments are created by a seed script, not an admin form: `scripts/tips/s
 
 ### 8.1 Accounts and email
 
-Provider: **Resend** (free tier covers this many times over).
+Provider: **Gmail**, through a dev account that another project already uses (decided 2 December 2026, replacing Resend). It needs no DNS work, and the pool sends a few dozen mails in total. The cost is a gmail.com sender instead of `tips@wigh.nu`. Resend stays the fallback: switching only changes the SMTP fields, plus DNS records on `wigh.nu`.
 
-1. Resend: add the domain `wigh.nu`. Add the DNS records it shows: an MX and an SPF TXT on `send.wigh.nu`, a DKIM TXT on `resend._domainkey.wigh.nu`. These do not touch the root MX that the existing mailbox uses. Add a `_dmarc` TXT if none exists.
-2. Resend: create an API key limited to sending.
-3. Supabase → Authentication → SMTP: host `smtp.resend.com`, port 465, user `resend`, password = the API key, sender `tips@wigh.nu`.
-4. Supabase → Authentication → URL configuration: site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
-5. Turn on "Confirm email". Change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, with Swedish and English text in the same mail.
-6. Send test mails to a Gmail and a Hotmail address and check they are not in spam.
-7. Only now enable sign-ups, and only after the ICA fix in section 3.
+1. Gmail: turn on 2-Step Verification on the dev account and create an app password.
+2. Supabase → Authentication → Emails → SMTP Settings: host `smtp.gmail.com`, port 465, user = the Gmail address, password = the app password, sender = the same address, sender name `Tips`.
+3. Supabase → Authentication → URL configuration: site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
+4. Sign In / Providers → Email: "Confirm email" on, minimum password length 8. Emails → Templates: change the confirm and recovery templates to link to `/tips/auth/confirm?token_hash=…&type=…`, in English.
+5. Send test mails to a Gmail and a Hotmail address and check they are not in spam.
+6. Only now enable sign-ups, and only after the ICA fix in section 3.
 
 ### 8.2 Results
 
@@ -561,7 +561,7 @@ Provider: **Resend** (free tier covers this many times over).
 1. Refuse if any match lacks a score or any active bonus question lacks an answer.
 2. Copy `rank` and `total` from `tips.leaderboard` into `tournament_history`.
 3. Set `status = 'archived'`, `archived_at = now()`. `is_locked` now holds permanently; all tabs keep working read-only and show an "archived" banner with the Excel download.
-4. By hand: download the export and commit it to `docs/tips/archive/<slug>.xlsx`. That file is the offline backup of the permanent data.
+4. By hand: download the export and keep it somewhere private (not this public repo: it holds real names). That file is the offline backup of the permanent data.
 
 Export workbook sheets: Standings, Match picks (players × matches), Stage picks, Bonus answers, Results. No social posts. Needs `openpyxl` added to `pyproject.toml`.
 
@@ -642,7 +642,7 @@ Get an API key and call `/v4/sports?all=true` to confirm the women's keys and wh
 ## 10. Verification
 
 - **Scoring:** a script seeds a small fake tournament (4 players, hand-picked results) and asserts `tips.leaderboard` against hand-calculated numbers, including the spreadsheet's own table (N = 25, C = 1 → 25 points) and the numeric bonus table from decision B.
-- **RLS:** as player A before the deadline, selecting B's picks returns nothing; after the deadline it returns them and any write is rejected; joining with a wrong code fails; a direct insert into `tournament_participants` fails; `tournament_secrets` is unreadable; an anonymous client can read the leaderboard.
+- **RLS:** as player A before the deadline, selecting B's picks returns nothing; after the deadline it returns them and any write is rejected; joining with a wrong code fails; a direct insert into `tournament_participants` fails; `tournament_secrets` is unreadable; an anonymous client can read matches and teams but not names (`profiles`, `leaderboard`, `career`).
 - **Replay:** a draft tournament `test2023` seeded from the 2023 Women's World Cup (ESPN), with a few fake players, run from open → lock → results → archive. This exercises the sync, the late-decided logic, the bracket and the export.
 - **Build:** `npm run lint`, `npm run build`, and the admin routes under `npm run dev:vercel` (CLAUDE.md: a plain local import does not prove the Vercel loader is happy).
 - **Email:** confirmation and reset mails arrive at Gmail and Hotmail.
@@ -654,8 +654,8 @@ Today is 15 November 2026.
 
 | Milestone | Target | Contents |
 |---|---|---|
-| **M0 Foundations** | 22 Nov 2026 | ICA policy fix and RLS audit. Resend and Supabase Auth setup. `tips-schema.sql` applied, `tips` exposed. Scoring and RLS test script passing. |
-| **M1 Accounts** | 6 Dec 2026 | Sign up, verify, sign in, reset, account page. `/tips` shell, tournament layout and tabs, join by code, language switch. |
+| **M0 Foundations** | 22 Nov 2026 | ICA policy fix and RLS audit. Gmail SMTP and Supabase Auth setup. `tips-schema.sql` applied, `tips` exposed. Scoring and RLS test script passing. |
+| **M1 Accounts** | 6 Dec 2026 | Sign up, verify, sign in, reset, account page. `/tips` shell, tournament layout and tabs, join by code. |
 | **M2 Predictions** | 20 Dec 2026 | After the draw on 11 Dec: seed `wwc2027` with three placeholder teams. Predictions form, lock behaviour. Soft opening for you and a few testers. |
 | **M3 Tournament view** | 31 Jan 2027 | Admin panel with manual results, bonus answers, participants. Leaderboard, status (groups and bracket), viewing others' picks after lock. `/tips` career table. 2023 replay passes. |
 | **M4 Invite** | Mar 2027 | Placeholders renamed after the February play-offs, FIFA ranks updated, Sweden question switched on or off. Join code sent to the group. |
@@ -663,7 +663,8 @@ Today is 15 November 2026.
 | **M6 Freeze** | 10 Jun 2027 | Final FIFA ranks, deadline set to the first kickoff on 24 June, full dress rehearsal on the replay tournament. Only fixes after this. |
 | **S2-M1 Simulation** | June 2027, may slip into the tournament | Odds fetch and cache, model, simulator with parity gate, workflow. |
 | **S2-M2 Analysis UI** | after S2-M1 | Win % column, chart, "recalculate now". |
-| **Archive** | late July 2027 | Enter bonus answers, archive, commit the export. |
+| **Archive** | late July 2027 | Enter bonus answers, archive, store the export privately. |
+| **Admin auth** | done 3 December 2026 | Admin logins moved from `admin_credentials` to Supabase Auth roles in `app_metadata`: `god` (everything, two-step login), `tips_admin`, `kivra_admin` (issue #20). The table and `ADMIN_SESSION_SECRET` go after deploy (SETUP step 7). |
 
 Social sits last in Stage 1 because nothing depends on it; it can also land during the tournament.
 
@@ -673,7 +674,39 @@ Social sits last in Stage 1 because nothing depends on it; it can also land duri
 - Whether the-odds-api will offer a women's winner market in 2027 (needs a key to check).
 - Whether ESPN will carry the 2027 fixtures under the same `fifa.wwc` path, and when.
 - The current RLS state of the `public` BlueBayCup tables (no database access during planning).
-- Brevo's free limits (the page did not load); it is only the fallback SMTP provider.
+- Gmail's daily limit for free accounts; only third-party pages give a figure.
+
+## 13. Where the implementation differs
+
+Fixes to the design:
+
+| Where | Change | Why |
+|---|---|---|
+| 6.2 `is_locked` | `security definer` | As the caller, a draft tournament is invisible, which read as "locked" and made its picks public |
+| 6.2 `check_stage_pick` | Takes an advisory lock, `security definer` | Parallel inserts could exceed the slots (two champions). The per-group limit did not apply in drafts |
+| 6.1 `predictions_bonus` | `answer_number` between 0 and 1000 | Postgres accepts `NaN` and sorts it above every number, so a `NaN` answer won the pool |
+| 6.4 `v_match_points` | Join on `n.tournament_id = p.tournament_id` | `using (tournament_id)` was ambiguous and failed to create |
+| 6.3 read policies | `tournament_id in (select tips.locked_tournaments())` | Evaluated once per query instead of per row: 0.16 s instead of 0.94 s for the leaderboard with 60 players |
+| 6.1 foreign keys to `tournament_teams` | `on update cascade` | A placeholder can be swapped for a team that already exists from an earlier tournament |
+| 6.1 `posts` | Replies stay in their parent's tournament; `created_at` is not insertable | Otherwise an author could post into the future |
+| 6.1 `matches` | Checks for impossible results (one score, a shootout in a decided match, ...) | |
+| 8.2 sync | Days are US Eastern dates | ESPN files a 02:00 UTC match under the day before, so some matches would never have been found |
+| 8.2 sync | Skips tournaments whose predictions are still open; winners also advance after a hand-entered result | |
+| 7 confirm link | A page with a button (`auth/confirm/page.tsx`) instead of a route handler that spends the token on GET | Hotmail opens links in mails before the reader does |
+| 9.2 `odds_cache` | Not publicly readable | It is the provider's raw data, and only the simulation needs it |
+| 9.3 odds | Events that had kicked off when the odds were fetched are ignored | Live odds already know the score |
+| 6.1 `profiles` | `first_name` and `last_name` instead of a unique display name; `display_name` ("first last") is set by a trigger; readable by signed-in users only, and the export needs a sign-in | Real names (3 December 2026). Two players may share a name |
+
+Choices the plan left open:
+
+- Results and bonus answers cannot be entered while predictions are open, and a deadline that has passed cannot move: everyone's picks are public by then.
+- Setting a knockout match's teams by hand does not lock it; only entering a result does.
+- The admin panel is in English only, like the other admin panels.
+- `fifa_points` in a team's `external_refs` feeds the simulation; without it, a line through the ranking is used.
+- Base rates for women's World Cups come from 2023 data. Those for other competitions are estimates (`scripts/tips/baselines.py`) and need a review before their first use.
+- Formats with best third-placed teams can be played, but the simulation refuses them until the third-place table exists (section 3, point 9).
+
+Answered from section 12: the-odds-api lists match odds for the women's World Cup and no winner market (checked 1 December 2026). The fixture list on Wikipedia has the dates and bracket; kickoff times are not published yet.
 
 ## Sources
 
@@ -682,5 +715,5 @@ Social sits last in Stage 1 because nothing depends on it; it can also land duri
 - [Vercel cron usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Vercel function limits](https://vercel.com/docs/functions/limitations)
 - [Supabase paused projects](https://supabase.com/docs/guides/platform/upgrading), [production checklist](https://supabase.com/docs/guides/deployment/going-into-prod), [auth rate limits](https://supabase.com/docs/guides/auth/rate-limits), [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [project pausing FAQ](https://supabase.com/kb/faqs/platform/free-project-pausing)
 - [GitHub: disabling and enabling workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
-- [Resend pricing](https://resend.com/pricing)
+- [Resend pricing](https://resend.com/pricing), [Gmail sending limits (Workspace)](https://support.google.com/a/answer/166852)
 - [2027 FIFA Women's World Cup](https://en.wikipedia.org/wiki/2027_FIFA_Women%27s_World_Cup), [qualification](https://en.wikipedia.org/wiki/2027_FIFA_Women%27s_World_Cup_qualification), [UEFA qualification](https://en.wikipedia.org/wiki/2027_FIFA_Women's_World_Cup_qualification_(UEFA)), [FIFA qualifiers page](https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027/qualifiers)

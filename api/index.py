@@ -5,13 +5,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .admin_auth import LoginBody, authenticate_admin, require_admin_cookie, set_admin_cookie
+from .admin_auth import GOD, require_role
 from .clients import admin_client, anon_client
 
 app = FastAPI()
 
-ADMIN_COOKIE = "admin_session"
-require_admin = require_admin_cookie(ADMIN_COOKIE)
+require_admin = require_role(GOD)
 
 
 @app.exception_handler(HTTPException)
@@ -628,36 +627,6 @@ def get_head_to_head():
 
 
 # ---------------------------------------------------------------------------
-# Admin auth routes
-# ---------------------------------------------------------------------------
-
-
-@app.get("/api/bluebaycup/admin/check")
-def admin_check(username: str = Depends(require_admin)):
-    return {"authenticated": True, "username": username}
-
-
-@app.post("/api/bluebaycup/admin/logout")
-def admin_logout():
-    response = JSONResponse({"success": True})
-    response.delete_cookie(ADMIN_COOKIE, path="/")
-    return response
-
-
-@app.post("/api/bluebaycup/admin/login")
-def admin_login(body: LoginBody):
-    if not body.username or not body.password:
-        raise HTTPException(status_code=400, detail="Username and password are required")
-
-    if not authenticate_admin(body.username, body.password):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-
-    response = JSONResponse({"success": True})
-    set_admin_cookie(response, ADMIN_COOKIE, body.username)
-    return response
-
-
-# ---------------------------------------------------------------------------
 # Admin CRUD routes
 # ---------------------------------------------------------------------------
 
@@ -1065,3 +1034,7 @@ app.include_router(fpl_router)
 from .ica_tracking import router as ica_tracking_router  # noqa: E402
 
 app.include_router(ica_tracking_router)
+
+from .tips import router as tips_router  # noqa: E402
+
+app.include_router(tips_router)

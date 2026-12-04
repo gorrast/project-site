@@ -1,0 +1,35 @@
+name: Tips results sync
+
+on:
+  schedule:
+    # Every 15 minutes in the tournament months, off the top of the hour (GitHub delays and drops runs
+    # at :00). Set the months for each new tournament (docs/tips/TIPS_MASTER_PLAN.md, 8.5).
+    - cron: '7,22,37,52 * * 6,7 *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: tips-results-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version-file: '.python-version'
+          enable-cache: true
+
+      - name: Sync results
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: uv run --no-dev scripts/tips/sync_results.py

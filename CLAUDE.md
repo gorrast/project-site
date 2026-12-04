@@ -38,3 +38,17 @@ Then add a matching rewrite in `vercel.json`:
 **Standalone scripts** (e.g. `scripts/*.py`) that need Supabase access should do `from api import anon_client, admin_client` — this stays lightweight (just `api/clients.py`) and does not pull in FastAPI or route registration, as long as `api/__init__.py` keeps re-exporting from `.clients` rather than `.index`.
 
 This pattern generalizes beyond this repo: for any Vercel Python deployment, prefer one shared `app` + per-feature `APIRouter` modules over multiple `api/*.py` files each with their own `app`. Reach for genuinely separate Vercel functions only when you need independent scaling, timeout, or runtime config per route group — not a default choice.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for `gorrast/project-site`, used through `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created when needed. See `docs/agents/domain.md`.

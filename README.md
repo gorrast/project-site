@@ -19,7 +19,7 @@ A tracker for a private Fantasy Premier League mini-league: season standings, mu
 
 - **Stack:** Next.js frontend, FastAPI backend, Supabase, daily GitHub Actions sync from the FPL API.
 - **Frontend:** `components/bluebaycup/`, `app/bluebaycup/` (incl. `admin/`)
-- **API:** `/api/bluebaycup/*` in `api/index.py`; admin login in `api/admin_auth.py`
+- **API:** `/api/bluebaycup/*` in `api/index.py`; admin access by Supabase Auth role in `api/admin_auth.py`
 - **Data sync:** `scripts/bluebaycup_update.py`, run by `.github/workflows/bluebaycup-update.yml`
 - **Schema:** `lib/supabase/database_schema.png`
 
@@ -40,6 +40,18 @@ Looks up and compares movie and TV ratings between PlayPilot profiles.
 - **Stack:** Next.js only — a TypeScript route handler, no Python or database.
 - **Frontend:** `components/playpilot/`
 - **API:** `app/api/playpilot/ratings/route.ts`, with scraping logic in `lib/playpilot/`. It runs on the Edge runtime so it can rotate through regions (non-edge requests get rejected by PlayPilot), and streams retry progress to the client over SSE.
+
+### Tips — `/tips`
+
+A football prediction pool for World Cups and Euros: accounts, predictions that stay secret until the deadline, scoring, leaderboard, bracket, feed and simulated win chances. An admin panel at `/tips/<tournament>/admin` handles results, bonus answers and participants.
+
+- **Stack:** Next.js frontend that talks straight to Supabase (row level security is what protects the picks), FastAPI for the admin, GitHub Actions for results and simulation.
+- **Frontend:** `components/tips/`, `lib/tips/`, bonus question texts in `lib/tournaments/`
+- **API:** `/api/tips/*` in `api/tips.py`, match rules in `api/tips_rules.py`
+- **Scripts:** `scripts/tips/` — `seed.py` creates tournaments from `data/`, `sync_results.py` reads results from ESPN (`.github/workflows/tips-results-sync.yml`), `simulate.py` calculates win chances (`tips-simulate.yml`).
+- **Schema:** `docs/schemas/tips-schema.sql` (scoring lives here, as views) and `tips-stage2.sql`
+- **Tests:** `tests/tips/`, run against an embedded Postgres
+- **Setup & design notes:** `docs/tips/SETUP.md`, `docs/tips/TIPS_MASTER_PLAN.md`
 
 ### Food Expenses — `/ica-tracking`
 

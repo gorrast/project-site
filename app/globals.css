@@ -90,6 +90,7 @@
   --a-fpl:#F32AA4;       --a-fpl-t:#FF49BA;       --a-fpl-on:#1E1E1C;    /* Hot Magenta */
   --a-playpilot:#8E37E2; --a-playpilot-t:#B778FF; --a-playpilot-on:#fff; /* Ultraviolet */
   --a-food:#F5B700;      --a-food-t:#F5B700;      --a-food-on:#1E1E1C;   /* Saffron */
+  --a-tips:#AAD000;      --a-tips-t:#AAD000;      --a-tips-on:#1E1E1C;   /* Pitch Lime */
   /* Food Expenses consumers */
   --c-shared:#F5B700; --c-hugo:#5E92FF; --c-benjamin:#FF49BA; --c-on:#1E1E1C;
   --pos:oklch(.79 .12 150); --neg:oklch(.75 .13 25); --warn:oklch(.82 .11 80);
@@ -111,6 +112,7 @@
   --a-fpl:#BC007B;       --a-fpl-t:#BC007B;       --a-fpl-on:#fff;
   --a-playpilot:#852AD8; --a-playpilot-t:#852AD8; --a-playpilot-on:#fff;
   --a-food:#7D5A00;      --a-food-t:#7D5A00;      --a-food-on:#fff;
+  --a-tips:#556A00;      --a-tips-t:#556A00;      --a-tips-on:#fff;
   --c-shared:#7D5A00; --c-hugo:#1B53E6; --c-benjamin:#BC007B; --c-on:#fff;
   --pos:oklch(.46 .12 150); --neg:oklch(.49 .16 25); --warn:oklch(.47 .12 75);
   --gold:oklch(.60 .12 80); --silver:oklch(.58 .01 80); --bronze:oklch(.56 .10 50);
@@ -138,6 +140,7 @@
 [data-project="fpl"]      { --accent: var(--a-fpl);       --accent-text: var(--a-fpl-t);       --accent-ink: var(--a-fpl-on); }
 [data-project="playpilot"]{ --accent: var(--a-playpilot); --accent-text: var(--a-playpilot-t); --accent-ink: var(--a-playpilot-on); }
 [data-project="food"]     { --accent: var(--a-food);      --accent-text: var(--a-food-t);      --accent-ink: var(--a-food-on); }
+[data-project="tips"]     { --accent: var(--a-tips);      --accent-text: var(--a-tips-t);      --accent-ink: var(--a-tips-on); }
 /* Anything derived from --accent is declared here, not on :root: var() resolves
    on the element that declares it, so a :root mapping never sees a project's pop.
    Mix in srgb: `in oklch` with transparent tints sand pink in Chromium. */

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect as Select } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
-import { LoginCard } from '@/components/LoginCard'
+import { AdminGate, type AdminAccount } from '@/components/AdminGate'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
@@ -87,6 +87,7 @@ function SeasonsTab() {
   const [players, setPlayers] = useState<Player[]>([])
   const [seasons, setSeasons] = useState<SeasonRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   // Inline edit state
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -130,6 +131,9 @@ function SeasonsTab() {
     ])
     if (pr.ok) setPlayers((await pr.json()).players ?? [])
     if (sr.ok) setSeasons((await sr.json()).seasons ?? [])
+    // A failed load used to look like an empty league.
+    const failed = [pr, sr].find(r => !r.ok)
+    setLoadError(failed ? `Couldn't load (${failed.status}): ${(await failed.json().catch(() => null))?.error ?? 'no details'}` : '')
     setLoading(false)
   }, [])
 
@@ -611,7 +615,9 @@ function SeasonsTab() {
         </Button>
       </div>
 
-      {seasons.length === 0 ? (
+      {loadError ? (
+        <StatusMsg msg={loadError} type="error" />
+      ) : seasons.length === 0 ? (
         <p className="text-sm text-ink-3">No seasons yet.</p>
       ) : (
         <Table>
@@ -957,24 +963,19 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'gameweek', label: 'Gameweek results' },
 ]
 
-function AdminDashboard({ username }: { username: string }) {
+function AdminDashboard({ account }: { account: AdminAccount }) {
   const [activeTab, setActiveTab] = useState<Tab>('seasons')
-
-  const handleLogout = async () => {
-    await fetch('/api/bluebaycup/admin/logout', { method: 'POST' })
-    window.location.reload()
-  }
 
   return (
     <div className="mx-auto max-w-[960px] px-[clamp(16px,5vw,40px)] pb-[120px]">
       <section className="flex flex-wrap items-end justify-between gap-4 pt-[clamp(40px,8vw,72px)] pb-8">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase">
-            Blue Bay Cup · signed in as {username}
+            Blue Bay Cup · signed in as {account.email}
           </div>
           <h1 className="text-[clamp(32px,7vw,44px)] leading-none font-semibold tracking-[-0.03em]">Admin</h1>
         </div>
-        <Button variant="outline" size="sm" onClick={handleLogout}>
+        <Button variant="outline" size="sm" onClick={account.signOut}>
           Sign out
         </Button>
       </section>
@@ -992,39 +993,5 @@ function AdminDashboard({ username }: { username: string }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdminPage() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [username, setUsername] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    fetch('/api/bluebaycup/admin/check')
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.authenticated) { setIsAuthenticated(true); setUsername(d.username) } })
-      .finally(() => setIsLoading(false))
-  }, [])
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-[calc(100dvh-64px)] items-center justify-center">
-        {muted}
-      </div>
-    )
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <LoginCard
-        eyebrow="Blue Bay Cup"
-        title="Admin sign-in"
-        endpoint="/api/bluebaycup/admin/login"
-        onLogin={() => {
-          fetch('/api/bluebaycup/admin/check')
-            .then(r => r.json())
-            .then(d => { setUsername(d.username); setIsAuthenticated(true) })
-        }}
-      />
-    )
-  }
-
-  return <AdminDashboard username={username} />
+  return <AdminGate eyebrow="Blue Bay Cup" role={null}>{account => <AdminDashboard account={account} />}</AdminGate>
 }

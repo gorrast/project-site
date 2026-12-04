@@ -35,6 +35,7 @@ Every text pairing below was checked at 4.5:1 or better on `--page`, `--surface`
   --a-fpl:#F32AA4;       --a-fpl-t:#FF49BA;       --a-fpl-on:#1E1E1C;    /* Hot Magenta */
   --a-playpilot:#8E37E2; --a-playpilot-t:#B778FF; --a-playpilot-on:#fff; /* Ultraviolet */
   --a-food:#F5B700;      --a-food-t:#F5B700;      --a-food-on:#1E1E1C;   /* Saffron */
+  --a-tips:#AAD000;      --a-tips-t:#AAD000;      --a-tips-on:#1E1E1C;   /* Pitch Lime */
   /* Food Expenses consumers */
   --c-shared:#F5B700; --c-hugo:#5E92FF; --c-benjamin:#FF49BA; --c-on:#1E1E1C;
   --pos:oklch(.79 .12 150); --neg:oklch(.75 .13 25); --warn:oklch(.82 .11 80);
@@ -53,6 +54,7 @@ Every text pairing below was checked at 4.5:1 or better on `--page`, `--surface`
   --a-fpl:#BC007B;       --a-fpl-t:#BC007B;       --a-fpl-on:#fff;
   --a-playpilot:#852AD8; --a-playpilot-t:#852AD8; --a-playpilot-on:#fff;
   --a-food:#7D5A00;      --a-food-t:#7D5A00;      --a-food-on:#fff;
+  --a-tips:#556A00;      --a-tips-t:#556A00;      --a-tips-on:#fff;
   --c-shared:#7D5A00; --c-hugo:#1B53E6; --c-benjamin:#BC007B; --c-on:#fff;
   --pos:oklch(.46 .12 150); --neg:oklch(.49 .16 25); --warn:oklch(.47 .12 75);
   --gold:oklch(.60 .12 80); --silver:oklch(.58 .01 80); --bronze:oklch(.56 .10 50);
@@ -62,6 +64,7 @@ Every text pairing below was checked at 4.5:1 or better on `--page`, `--surface`
 [data-project="fpl"]      { --accent: var(--a-fpl);       --accent-text: var(--a-fpl-t);       --accent-ink: var(--a-fpl-on); }
 [data-project="playpilot"]{ --accent: var(--a-playpilot); --accent-text: var(--a-playpilot-t); --accent-ink: var(--a-playpilot-on); }
 [data-project="food"]     { --accent: var(--a-food);      --accent-text: var(--a-food-t);      --accent-ink: var(--a-food-on); }
+[data-project="tips"]     { --accent: var(--a-tips);      --accent-text: var(--a-tips-t);      --accent-ink: var(--a-tips-on); }
 /* Anything derived from --accent is declared per [data-project], never on :root:
    var() resolves on the element that declares it, so a :root mapping would never
    see a project's pop. <body> carries data-project="home" as the site default. */
@@ -96,7 +99,7 @@ Every text pairing below was checked at 4.5:1 or better on `--page`, `--surface`
 
 Expose these to Tailwind under `@theme inline` (`--color-page`, `--color-surface`, `--color-ink-2`, `--color-accent`, …) so the markup reads `bg-surface text-ink-2 border-line`. Don't use raw Tailwind palette classes (`gray-*`, `blue-*`, `purple-*`) or `dark:` pairs in feature code. The tokens already switch with the theme.
 
-Every project's `layout.tsx` wraps its page in `<div data-project="bbc">` (or `fpl`, `playpilot`, `food`). The home page, the index, admin and login use `data-project="home"`, which is Electric Blue.
+Every project's `layout.tsx` wraps its page in `<div data-project="bbc">` (or `fpl`, `playpilot`, `food`, `tips`). The home page, the index, admin and login use `data-project="home"`, which is Electric Blue.
 
 ### Pop colours
 
@@ -107,10 +110,11 @@ Every project's `layout.tsx` wraps its page in `<div data-project="bbc">` (or `f
 | FPL Predictions | Hot Magenta | `#F32AA4` |
 | PlayPilot | Ultraviolet | `#8E37E2` |
 | Food Expenses | Saffron | `#F5B700` |
+| Tips | Pitch Lime | `#AAD000` |
 
 Use `--accent` for fills, dots, borders and chart series; `--accent-text` for any text in the project colour (links, a highlighted figure); `--accent-ink` for text sitting on an `--accent` fill. Mid-lightness pops fail as text on charcoal, so `--accent` is never a text colour. The pops are designed against charcoal; in light mode each one is a deeper shade of the same hue so it stays readable on sand.
 
-To add a project: pick a saturated hue at least 35° from every existing pop and outside 130–170 and 15–40 (win/loss green and red). Hues between 40 and 120 sit on sand's own hue, so they read as a richer sand rather than a pop; Saffron is the one accepted exception. Then derive `-t` (dark: raise lightness until 4.5:1 on `--surface-2`; light: lower it until 4.5:1 on `--surface-2`) and `-on` (white or charcoal, whichever passes 4.5:1 on the fill). Ultraviolet sits only 36° from Electric Blue; don't add anything between them.
+To add a project: pick a saturated hue at least 35° from every existing pop and outside 130–170 and 15–40 (win/loss green and red). Hues between 40 and 120 sit on sand's own hue, so they read as a richer sand rather than a pop; Saffron is the one accepted exception. Then derive `-t` (dark: raise lightness until 4.5:1 on `--surface-2`; light: lower it until 4.5:1 on `--surface-2`) and `-on` (white or charcoal, whichever passes 4.5:1 on the fill). Ultraviolet sits only 36° from Electric Blue; don't add anything between them. Pitch Lime (hue 122) sits in the gap between Saffron and win green. The one gap left is 172–182.
 
 ### Manager palette (Blue Bay Cup)
 
