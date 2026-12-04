@@ -13,7 +13,6 @@ In the Supabase SQL editor:
 ## 2. Create the tips schema
 
 1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`.
-   Already running from before December 2026: run `docs/schemas/tips-pick-stats-and-admin.sql` once instead (pick percentages, rank movement, the paid flag and the sign-up switch), then delete the file.
 2. Project Settings → API → Exposed schemas: add `tips`.
 
 ## 3. Email and sign-up
