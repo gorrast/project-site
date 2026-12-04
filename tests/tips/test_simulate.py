@@ -426,4 +426,4 @@ class SimulationTest(TipsTestCase):
         self.pg.execute(guide.split("stays in the all-time table")[1].split("```sql")[1].split("```")[0])
         tables = [r[0] for r in self.pg.execute("select relname from pg_class where relnamespace = 'tips'::regnamespace and relkind = 'r'").fetchall()]
         left = {t for t in tables if self.pg.execute(f"select count(*) from tips.{t}").fetchone()[0]}
-        self.assertEqual(left, {"profiles", "teams"})  # shared between tournaments
+        self.assertEqual(left, {"profiles", "teams", "settings"})  # shared between tournaments

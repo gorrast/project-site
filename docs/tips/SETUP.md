@@ -13,6 +13,7 @@ In the Supabase SQL editor:
 ## 2. Create the tips schema
 
 1. Run `docs/schemas/tips-schema.sql`, then `docs/schemas/tips-stage2.sql`.
+   Already running from before December 2026: run `docs/schemas/tips-pick-stats-and-admin.sql` once instead (pick percentages, rank movement, the paid flag and the sign-up switch), then delete the file.
 2. Project Settings → API → Exposed schemas: add `tips`.
 
 ## 3. Email and sign-up
@@ -22,7 +23,7 @@ In the Supabase SQL editor:
 3. **Authentication → URL Configuration:** site URL `https://wigh.nu`; redirect URLs `https://wigh.nu/tips/**` and `http://localhost:3000/tips/**`.
 4. **Authentication → Sign In / Providers**, then click **Email** in the provider list ([link](https://supabase.com/dashboard/project/_/auth/providers?provider=Email)): check that "Confirm email" is on (the default for hosted projects) and set the minimum password length to 8.
 5. **Authentication → Emails → Templates** ([link](https://supabase.com/dashboard/project/_/auth/templates)): open "Confirm sign up" and "Reset password" and replace the subject and body of each with the ones at the end of this file.
-6. **Authentication → Sign In / Providers:** check that "Allow new users to sign up" is on. Create an account with a Gmail and a Hotmail address (not the sending account), and reset the password of both. Check that the mails are not in spam.
+6. **Authentication → Sign In / Providers:** check that "Allow new users to sign up" is on. Leave it on: the switch at `/tips/admin` is the one to use. It is checked by the database, needs "Confirm email" on (point 4), and still lets you create accounts in the dashboard. Create an account with a Gmail and a Hotmail address (not the sending account), and reset the password of both. Check that the mails are not in spam.
 
 The links use `_` in place of the project; Supabase asks which project to open.
 

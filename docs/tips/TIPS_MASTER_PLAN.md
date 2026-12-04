@@ -697,6 +697,9 @@ Fixes to the design:
 | 9.3 odds | Events that had kicked off when the odds were fetched are ignored | Live odds already know the score |
 | 6.1 `profiles` | `first_name` and `last_name` instead of a unique display name; `display_name` ("first last") is set by a trigger; readable by signed-in users only, and the export needs a sign-in | Real names (3 December 2026). Two players may share a name |
 
+| 6.1 `settings`, `payments`, `rank_snapshots` | New tables: the sign-up switch (checked in `handle_new_user`), the admin's "paid" note (service role only), the standings before each matchday's first result (a trigger on `matches`; a result more than 16 hours after the last snapshot starts a new matchday) | Added 4 December 2026, after comparing with another pool site |
+| 6.4 views | `match_pick_split`, `stage_pick_split` (how many made each pick; RLS keeps them to your own picks until the deadline) and `rank_moves`; function `my_progress()` for the /tips cards | Same |
+
 Choices the plan left open:
 
 - Results and bonus answers cannot be entered while predictions are open, and a deadline that has passed cannot move: everyone's picks are public by then.
