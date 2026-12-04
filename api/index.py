@@ -5,12 +5,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .admin_auth import require_role
+from .admin_auth import GOD, require_role
 from .clients import admin_client, anon_client
 
 app = FastAPI()
 
-require_admin = require_role(None)  # god only
+require_admin = require_role(GOD)
 
 
 @app.exception_handler(HTTPException)

@@ -74,24 +74,26 @@ def signed_in_claims(request: Request) -> Optional[dict]:
         return None
 
 
-def has_access(claims: dict, role: Optional[str]) -> bool:
-    roles = (claims.get("app_metadata") or {}).get("roles") or []
-    if GOD in roles:
+def roles(claims: dict) -> list[str]:
+    return (claims.get("app_metadata") or {}).get("roles") or []
+
+
+def has_access(claims: dict, role: str) -> bool:
+    """`role`, or god with a two-step login. `require_role(GOD)` is god only."""
+    if GOD in roles(claims):
         return claims.get("aal") == "aal2"
-    return role is not None and role in roles
+    return role != GOD and role in roles(claims)
 
 
-def require_role(role: Optional[str]) -> Callable[[Request], str]:
-    """FastAPI dependency: `role`, or god with a two-step login. `None` means god only.
-    Returns the account's email (or id) for logging."""
+def require_role(role: str) -> Callable[[Request], str]:
+    """FastAPI dependency: `role`, or god with a two-step login. Returns the account's email (or id)."""
 
     def _dependency(request: Request) -> str:
         claims = signed_in_claims(request)
         if claims is None:
             raise HTTPException(status_code=401, detail="Sign in to continue")
         if not has_access(claims, role):
-            roles = (claims.get("app_metadata") or {}).get("roles") or []
-            detail = "Two-step login required" if GOD in roles else "This account has no access here"
+            detail = "Two-step login required" if GOD in roles(claims) else "This account has no access here"
             raise HTTPException(status_code=403, detail=detail)
         return claims.get("email") or claims.get("sub", "")
 

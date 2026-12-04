@@ -82,7 +82,7 @@ Vercel cron (daily) ─► /api/tips/keepalive                 keeps Supabase aw
 ```
 
 - **Player side:** client components using `createSupabaseBrowserClient()` (`lib/supabase/client.ts`, exists, currently unused) with `.schema('tips')`. No `proxy.ts`; the session lives and refreshes in the browser. One server route handler exchanges email-confirmation and password-reset tokens.
-- **Admin side:** new `api/tips.py` `APIRouter(prefix="/api/tips")`, included in `api/index.py`, with a rewrite in `vercel.json`, exactly as CLAUDE.md prescribes. Auth reuses `require_admin_cookie`, `authenticate_admin`, `set_admin_cookie` from `api/admin_auth.py` with its own cookie name `tips_admin_session` (same shape as `api/ica_tracking.py:24`). Data access through `admin_client()` from `api/clients.py`.
+- **Admin side:** new `api/tips.py` `APIRouter(prefix="/api/tips")`, included in `api/index.py`, with a rewrite in `vercel.json`, exactly as CLAUDE.md prescribes. Auth: `require_role("tips_admin")` from `api/admin_auth.py` (Supabase Auth roles; `god` with a two-step login also passes). Data access through `admin_client()` from `api/clients.py`.
 - **Scripts:** `scripts/tips/*.py` use `from api import admin_client`, run by GitHub Actions modelled on `.github/workflows/bluebaycup-update.yml` (uv, concurrency group, ntfy push).
 - **Before writing Next.js code:** read `node_modules/next/dist/docs/` as `AGENTS.md` requires (Next 16).
 
@@ -490,8 +490,8 @@ app/tips/auth/confirm/route.ts         email-confirm and recovery token exchange
 app/tips/[slug]/layout.tsx             tournament header, tab links, "archived" banner
 app/tips/[slug]/page.tsx               redirect: predictions before the deadline, leaderboard after
 app/tips/[slug]/predictions/page.tsx   account required
-app/tips/[slug]/status/page.tsx        public; groups / bracket toggle
-app/tips/[slug]/leaderboard/page.tsx   public
+app/tips/[slug]/status/page.tsx        groups / bracket toggle (every /tips page needs a sign-in)
+app/tips/[slug]/leaderboard/page.tsx   names need a sign-in
 app/tips/[slug]/social/page.tsx        account required
 app/tips/[slug]/admin/page.tsx         admin panel behind the tips_admin role
 ```
@@ -641,7 +641,7 @@ Get an API key and call `/v4/sports?all=true` to confirm the women's keys and wh
 ## 10. Verification
 
 - **Scoring:** a script seeds a small fake tournament (4 players, hand-picked results) and asserts `tips.leaderboard` against hand-calculated numbers, including the spreadsheet's own table (N = 25, C = 1 → 25 points) and the numeric bonus table from decision B.
-- **RLS:** as player A before the deadline, selecting B's picks returns nothing; after the deadline it returns them and any write is rejected; joining with a wrong code fails; a direct insert into `tournament_participants` fails; `tournament_secrets` is unreadable; an anonymous client can read the leaderboard.
+- **RLS:** as player A before the deadline, selecting B's picks returns nothing; after the deadline it returns them and any write is rejected; joining with a wrong code fails; a direct insert into `tournament_participants` fails; `tournament_secrets` is unreadable; an anonymous client can read matches and teams but not names (`profiles`, `leaderboard`, `career`).
 - **Replay:** a draft tournament `test2023` seeded from the 2023 Women's World Cup (ESPN), with a few fake players, run from open → lock → results → archive. This exercises the sync, the late-decided logic, the bracket and the export.
 - **Build:** `npm run lint`, `npm run build`, and the admin routes under `npm run dev:vercel` (CLAUDE.md: a plain local import does not prove the Vercel loader is happy).
 - **Email:** confirmation and reset mails arrive at Gmail and Hotmail.
