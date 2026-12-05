@@ -5,13 +5,13 @@ import { Input } from '@/components/ui/input'
 import type { Split } from '@/lib/tips/queries'
 import { useT, type TextKey } from '@/lib/tips/text'
 import { bracketPlan, type Slot } from '@/lib/tips/bracket'
-import { inconsistencies, predictedPoints } from '@/lib/tips/standings'
+import { matchCodes } from '@/lib/tips/codes'
+import { predictedPoints } from '@/lib/tips/standings'
 import type { Picks, Points, Stage, StageConfig, Team } from '@/lib/tips/types'
 import { cn } from '@/lib/utils'
 import { useSourceLabel } from './Bracket'
 import { PointsMark } from './PointsMark'
 import { useTournament } from './TournamentShell'
-import { Notice } from './ui'
 
 export interface StageChange {
   stage: Stage
@@ -97,7 +97,6 @@ export function StagePicks({ picks, points, split, onChange }: {
   const reached = useReached()
   const order = stages.map(s => s.stage)
   const name = (id: number) => { const team = teamById.get(id); return team ? team.name : '?' }
-  const warnings = inconsistencies(order, picks.stages)
 
   /** The round a stage's teams come from: the final's for the champion, the semi-finals' for third place. */
   const feeder = (stage: Stage, index: number): Stage | undefined =>
@@ -150,6 +149,7 @@ export function StagePicks({ picks, points, split, onChange }: {
   // Where each later pick sits in the bracket the player's own picks make. Guidance only.
   const plan = onChange ? bracketPlan(tournament, stages, teams, matches, picks, predicted) : null
   const source = useSourceLabel()
+  const codes = matchCodes(matches)
   const sideName = (slot: Slot, i: 0 | 1) => {
     const id = slot.sides[i]
     return id === null ? source(i === 0 ? slot.feeder.home_source : slot.feeder.away_source) : name(id)
@@ -187,7 +187,7 @@ export function StagePicks({ picks, points, split, onChange }: {
         <ol className="flex max-w-96 flex-col gap-3">
           {slots.map((slot, i) => {
             const current = slot.team
-            const from = t('slotFrom', { a: sideName(slot, 0), b: sideName(slot, 1) })
+            const from = t('slotFrom', { code: codes.get(slot.feeder.match_no) ?? '', a: sideName(slot, 0), b: sideName(slot, 1) })
             // The two teams of the match this field's team comes from are suggested first.
             const own = slot.sides.filter((id): id is number => id !== null)
             const options = [...suggested.filter(x => own.includes(x.id)), ...suggested.filter(x => !own.includes(x.id))]
@@ -271,25 +271,6 @@ export function StagePicks({ picks, points, split, onChange }: {
   return (
     <div className="flex flex-col gap-4">
       {plan && <p className="max-w-[640px] text-[13px] text-ink-3">{t('bracketHint')}</p>}
-      {onChange && (warnings.length > 0 || (plan?.meetings.length ?? 0) > 0) && (
-        <Notice kind="info">
-          <p className="mb-1 font-medium">{t('warnTitle')}</p>
-          <ul className="list-disc pl-5">
-            {warnings.map((w, i) => (
-              <li key={i}>
-                {w.kind === 'bronze'
-                  ? t('warnBronze', { team: name(w.teamId) })
-                  : t('warnNotIn', { team: name(w.teamId), stage: t(w.stage), previous: t(w.previous) })}
-              </li>
-            ))}
-            {plan?.meetings.map(m => (
-              <li key={`${m.stage}:${m.feeder.match_no}`}>
-                {t('warnMeet', { a: name(m.teams[0]), b: name(m.teams[1]), round: t(m.feeder.stage as TextKey), stage: t(m.stage) })}
-              </li>
-            ))}
-          </ul>
-        </Notice>
-      )}
       {stages.map((stage, index) => {
         const chosen = picks.stages[stage.stage] ?? []
         const scored = points && Object.values(points.stages[stage.stage] ?? {}).reduce((a, b) => a + b, 0)

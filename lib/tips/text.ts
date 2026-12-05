@@ -117,9 +117,8 @@ const dict = {
   saveError: "Couldn't save. Your last saved predictions are shown.",
   choose: 'Choose…',
   slot: '{stage}, team {n}',
-  slotFrom: 'Winner of {a} – {b}',
+  slotFrom: 'Winner of {code}: {a} – {b}',
   bracketHint: 'Each field below shows the match its team would come from, going by your earlier picks, and suggests those two teams first. Follow the suggestions if you want your prediction to be a scenario that can really happen. You do not have to: any team can go in any field.',
-  warnMeet: '{a} and {b} meet in {round}, so they cannot both reach {stage}.',
   searchTeam: 'Select team',
   showPlayer: 'Show predictions from',
   correctAnswer: 'Correct answer: {answer}',
@@ -139,9 +138,6 @@ const dict = {
   both: 'Both',
   onlyOne: 'Only {name}',
   question: 'Question',
-  warnNotIn: '{team} is in {stage} but not in {previous}.',
-  warnBronze: '{team} cannot both play the final and win the third-place match.',
-  warnTitle: 'Your picks do not add up. That is allowed, but check that it is what you want.',
 
   // stages
   r32: 'the round of 32',
@@ -195,10 +191,9 @@ const dict = {
   nobodyYet: 'Nobody has joined yet.',
   moveUp: 'Up {n} since the last matchday',
   moveDown: 'Down {n} since the last matchday',
-  matchesCol: 'Matches',
-  stagesCol: 'Stages',
+  matchesCol: 'Group',
+  stagesCol: 'Knockout',
   bonusCol: 'Bonus',
-  medalCol: 'Medal',
   total: 'Total',
 
   // analysis

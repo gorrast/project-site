@@ -1,4 +1,4 @@
-import type { BonusQuestion, Match, MatchPick, Stage, StageConfig } from './types'
+import type { BonusQuestion, Match, MatchPick, StageConfig } from './types'
 
 /** Picks a complete entry has: every group match, every stage slot, every active bonus question. */
 export const picksNeeded = (matches: Match[], stages: StageConfig[], questions: BonusQuestion[]) =>
@@ -56,25 +56,4 @@ export function groupStandings(teamIds: number[], matches: Match[]): StandingsRo
   }
   const difference = (r: StandingsRow) => r.scored - r.conceded
   return [...table.values()].sort((a, b) => b.points - a.points || difference(b) - difference(a) || b.scored - a.scored)
-}
-
-export type Warning =
-  | { kind: 'missing'; teamId: number; stage: Stage; previous: Stage }
-  | { kind: 'bronze'; teamId: number }
-
-/** Decision F: free picks. These only produce a warning. `order` is the tournament's stages in order. */
-export function inconsistencies(order: Stage[], picks: Partial<Record<Stage, number[]>>): Warning[] {
-  const rounds = order.filter(s => s !== 'bronze' && s !== 'champion')
-  const warnings: Warning[] = []
-  const check = (stage: Stage, previous: Stage | undefined) => {
-    // An empty earlier round has not been filled in yet, so there is nothing to compare with.
-    if (!previous || !picks[previous]?.length) return
-    for (const teamId of picks[stage] ?? [])
-      if (!picks[previous].includes(teamId)) warnings.push({ kind: 'missing', teamId, stage, previous })
-  }
-  rounds.forEach((stage, i) => check(stage, rounds[i - 1]))
-  check('champion', rounds.at(-1))
-  check('bronze', rounds.at(-2))
-  for (const teamId of picks.bronze ?? []) if (picks.final?.includes(teamId)) warnings.push({ kind: 'bronze', teamId })
-  return warnings
 }

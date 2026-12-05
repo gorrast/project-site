@@ -11,16 +11,8 @@ export interface Slot {
   team?: number
 }
 
-/** Two picks in one round that would have to play each other in the round before. */
-export interface Meeting {
-  stage: Stage
-  teams: [number, number]
-  feeder: Match
-}
-
 export interface Plan {
   slots: Partial<Record<Stage, Slot[]>>
-  meetings: Meeting[]
 }
 
 const GROUP_PLACE = /^[12][A-Z]$/
@@ -78,7 +70,7 @@ export function bracketPlan(
     return ofStage(stage).flatMap(m => [m.home_source ?? '', m.away_source ?? ''])
   }
 
-  const plan: Plan = { slots: {}, meetings: [] }
+  const plan: Plan = { slots: {} }
   // The third-place winner needs the final's picks, so the rounds are taken in bracket order.
   const order = [...stages.slice(1)].sort((a, b) => Number(a.stage === 'champion') - Number(b.stage === 'champion'))
   for (const stage of order) {
@@ -96,11 +88,6 @@ export function bracketPlan(
     }
     for (const slot of slots) if (slot.team === undefined && left.length) slot.team = left.shift()
     for (const slot of slots) if (slot.team !== undefined) placed.set(slot.key, slot.team)
-    const picked = picks.stages[stage.stage] ?? []
-    for (const slot of slots) {
-      const [a, b] = slot.sides
-      if (a !== null && b !== null && picked.includes(a) && picked.includes(b)) plan.meetings.push({ stage: stage.stage, teams: [a, b], feeder: slot.feeder })
-    }
     plan.slots[stage.stage] = slots
   }
   return plan
