@@ -1,10 +1,8 @@
 import type { Match } from './types'
 
-// shortcut: the round of 16 is "R"; a format with a round of 32 gets "R32-1" there, which reads oddly
-// next to "R1". Revisit with the 48-team format (see the bracket guidance in TIPS_MASTER_PLAN.md).
-const PREFIX: Partial<Record<Match['stage'], string>> = { group: 'G', r32: 'R32-', r16: 'R', qf: 'Q', sf: 'S' }
+const PREFIX: Partial<Record<Match['stage'], string>> = { group: 'G', r32: 'R32-', r16: 'R16-', qf: 'Q', sf: 'S' }
 
-/** Short names for matches, by match number: G1–G48, R1–R8, Q1–Q4, S1–S2, Third place, Final. Numbered
+/** Short names for matches, by match number: G1–G48, R32-1–R32-16, R16-1–R16-8, Q1–Q4, S1–S2, Third place, Final. Numbered
  *  within each round in match-number order. */
 export function matchCodes(matches: Pick<Match, 'match_no' | 'stage'>[]): Map<number, string> {
   const codes = new Map<number, string>()
