@@ -54,7 +54,7 @@ Run `test2023` through the real system before inviting anyone. Its matches are i
 update tips.tournaments set status = 'active', prediction_deadline = now() + interval '1 hour' where slug = 'test2023';
 ```
 
-Join with two accounts, predict, and let the hour pass (or set the deadline to `now()`). Then run the "Tips results sync" workflow by hand a few times: each run fills in what the previous one made possible. Run "Tips simulation", enter the bonus answers and archive.
+Join with two accounts, predict, and let the hour pass (or set the deadline to `now()`). Then run the "Tips results sync" workflow by hand once: with every match in the past, one run fills in all results and knockout pairings. Run it again only if it stopped with an error; it continues where it stopped. Run "Tips simulation", enter the bonus answers and archive.
 
 Afterwards remove it, or its result stays in the all-time table. This deletes all its picks and posts:
 

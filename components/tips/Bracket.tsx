@@ -2,6 +2,7 @@
 
 import { useT, type TextKey } from '@/lib/tips/text'
 import type { Match } from '@/lib/tips/types'
+import { matchCodes } from '@/lib/tips/codes'
 import { cn } from '@/lib/utils'
 import { useTournament } from './TournamentShell'
 
@@ -27,11 +28,14 @@ function columns(matches: Match[]): Match[][] {
 /** "Winner A", "Loser 61": where a knockout team will come from, until it is known. */
 export function useSourceLabel() {
   const { t } = useT()
+  const { matches } = useTournament()
+  const codes = matchCodes(matches)
   return (s: string | null) => {
     if (!s) return t('toBeDecided')
     const rest = s.slice(1)
-    if (s[0] === 'W') return t('winnerOfMatch', { no: rest })
-    if (s[0] === 'L') return t('loserOfMatch', { no: rest })
+    const code = codes.get(Number(rest)) ?? rest
+    if (s[0] === 'W') return t('winnerOfMatch', { no: code })
+    if (s[0] === 'L') return t('loserOfMatch', { no: code })
     if (s[0] === '1') return t('winnerOfGroup', { group: rest })
     if (s[0] === '2') return t('runnerUpOfGroup', { group: rest })
     return s
@@ -41,6 +45,7 @@ export function useSourceLabel() {
 export function Bracket() {
   const { t, date } = useT()
   const { matches, teamById } = useTournament()
+  const codes = matchCodes(matches)
   const source = useSourceLabel()
 
   const card = (m: Match) => {
@@ -66,7 +71,7 @@ export function Bracket() {
       <li key={m.id} className="flex flex-col gap-1 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
         {side('home')}
         {side('away')}
-        <div className="font-mono text-[11px] text-ink-3">{m.match_no} · {date(m.kickoff)}</div>
+        <div className="font-mono text-[11px] text-ink-3">{codes.get(m.match_no)} · {date(m.kickoff)}</div>
       </li>
     )
   }

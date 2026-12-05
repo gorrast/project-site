@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import type { Match } from '@/lib/tips/types'
+import { matchCodes } from '@/lib/tips/codes'
 import { call, type AdminTabProps } from './api'
 import { useAction } from './useAction'
 
@@ -52,21 +53,29 @@ function MatchRow({ match, data, reload }: { match: Match } & Omit<AdminTabProps
       await reload()
     }, 'Cleared')
 
+  const codes = matchCodes(data.matches)
+  const code = codes.get(match.match_no) ?? String(match.match_no)
+  // "W49" -> "Winner R1"; group places ("1A") stay as they are.
+  const source = (s: string | null) => {
+    const m = s?.match(/^([WL])(\d+)$/)
+    return m ? `${m[1] === 'W' ? 'Winner' : 'Loser'} ${codes.get(Number(m[2])) ?? m[2]}` : s ?? '?'
+  }
+
   const side = (which: 'home' | 'away') => {
     const label = which === 'home' ? 'Home' : 'Away'
     return (
       <div className="flex items-center gap-2">
         {knockout ? (
-          <NativeSelect aria-label={`${label} team, match ${match.match_no}`} className="w-48" value={form[`${which}Team`]} onChange={e => set({ [`${which}Team`]: e.target.value })}>
-            <option value="">{match[`${which}_source`] ?? '?'}</option>
+          <NativeSelect aria-label={`${label} team, ${code}`} className="w-48" value={form[`${which}Team`]} onChange={e => set({ [`${which}Team`]: e.target.value })}>
+            <option value="">{source(match[`${which}_source`])}</option>
             {[...data.teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => <option key={t.team_id} value={t.team_id}>{t.name}</option>)}
           </NativeSelect>
         ) : (
           <span className="w-48 truncate text-sm">{teamName(match[`${which}_team_id`], match[`${which}_source`])}</span>
         )}
-        <Input aria-label={`${label} goals, match ${match.match_no}`} inputMode="numeric" className="w-14 text-center font-mono" value={form[which]} onChange={e => set({ [which]: e.target.value })} />
+        <Input aria-label={`${label} goals, ${code}`} inputMode="numeric" className="w-14 text-center font-mono" value={form[which]} onChange={e => set({ [which]: e.target.value })} />
         {knockout && form.home !== '' && form.home === form.away && (
-          <Input aria-label={`${label} shootout goals, match ${match.match_no}`} placeholder="pens" inputMode="numeric" className="w-16 text-center font-mono" value={form[`${which}Pens`]} onChange={e => set({ [`${which}Pens`]: e.target.value })} />
+          <Input aria-label={`${label} shootout goals, ${code}`} placeholder="pens" inputMode="numeric" className="w-16 text-center font-mono" value={form[`${which}Pens`]} onChange={e => set({ [`${which}Pens`]: e.target.value })} />
         )}
       </div>
     )
@@ -75,7 +84,7 @@ function MatchRow({ match, data, reload }: { match: Match } & Omit<AdminTabProps
   return (
     <li className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line px-5 py-4 first:border-t-0">
       <div className="w-36">
-        <div className="font-mono text-[13px]">{match.match_no} · {match.group_letter ? `Group ${match.group_letter}` : match.stage}</div>
+        <div className="font-mono text-[13px]">{code}{match.group_letter ? ` · Group ${match.group_letter}` : ''}</div>
         <div className="text-xs text-ink-3">{when.format(new Date(match.kickoff))}</div>
         <div className="text-xs text-ink-3">{match.result_locked ? 'Entered by hand' : match.home_score !== null ? 'From the sync' : ''}</div>
       </div>

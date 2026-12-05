@@ -74,8 +74,7 @@ export function Leaderboard() {
                     {chances && <TableHead className="px-2 text-right">{t('winChance')}</TableHead>}
                     <TableHead className="px-2 text-right">{t('matchesCol')}</TableHead>
                     <TableHead className="px-2 text-right">{t('stagesCol')}</TableHead>
-                    <TableHead className="px-2 text-right">{t('bonusCol')}</TableHead>
-                    <TableHead className="pr-5 pl-2 text-right">{t('medalCol')}</TableHead>
+                    <TableHead className="pr-5 pl-2 text-right">{t('bonusCol')}</TableHead>
                   </>
                 )}
                 {!locked && counts && <TableHead className="pr-5 text-right">{t('predictionsCol')}</TableHead>}
@@ -103,8 +102,8 @@ export function Leaderboard() {
                       {chances && <TableCell className={NUM}>{chances.has(r.user_id) ? percent(chances.get(r.user_id)!.p_win) : '–'}</TableCell>}
                       <TableCell className={NUM}>{points(r.match_points)}</TableCell>
                       <TableCell className={NUM}>{points(r.advancement_points)}</TableCell>
-                      <TableCell className={NUM}>{points(r.bonus_points)}</TableCell>
-                      <TableCell className={cn(NUM, 'pr-5')}>{r.medal_points ? points(r.medal_points) : '–'}</TableCell>
+                      {/* Bonus questions and the medal bonus together */}
+                      <TableCell className={cn(NUM, 'pr-5')}>{points(Number(r.bonus_points) + Number(r.medal_points))}</TableCell>
                     </>
                   )}
                   {!locked && counts && <DoneCell done={isDone(r.user_id)} />}
