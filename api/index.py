@@ -364,6 +364,19 @@ def derive_gw_results(stats_by_team: dict, teams_by_id: dict, players_by_id: dic
     return results
 
 
+def current_streak(results: list) -> dict | None:
+    """The run of identical W or L results ending at the latest match; a draw breaks it."""
+    if not results or results[-1]["result"] == "D":
+        return None
+    last = results[-1]["result"]
+    length = 0
+    for r in reversed(results):
+        if r["result"] != last:
+            break
+        length += 1
+    return {"result": last, "length": length}
+
+
 @app.post("/api/bluebaycup/season_stats")
 def get_season_stats(body: SeasonStatsBody):
     try:
@@ -446,6 +459,10 @@ def get_season_stats(body: SeasonStatsBody):
 
     max_gameweek = max(s["gameweek"] for s in all_stats)
     latest_stats = [s for s in all_stats if s["gameweek"] == max_gameweek]
+    # Gameweek 0 is the all-tied baseline, so there is no "last week" to compare against there.
+    prev_gameweeks = [s["gameweek"] for s in all_stats if 0 < s["gameweek"] < max_gameweek]
+    prev_gw = max(prev_gameweeks) if prev_gameweeks else None
+    prev_rank = {s["team_id"]: s["rank"] for s in all_stats if s["gameweek"] == prev_gw}
 
     standings = []
     for stat in latest_stats:
@@ -464,6 +481,10 @@ def get_season_stats(body: SeasonStatsBody):
                 "pointsAgainst": stat["points_against"],
                 "luckFactor": luck_factors.get(stat["team_id"], 1),
                 "form": form_by_team.get(stat["team_id"], [])[-5:],
+                "streak": current_streak(form_by_team.get(stat["team_id"], [])),
+                "rankChange": prev_rank[stat["team_id"]] - stat["rank"]
+                if prev_rank.get(stat["team_id"]) and stat["rank"]
+                else None,
             }
         )
 

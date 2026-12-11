@@ -50,6 +50,10 @@ export interface PlayerSeasonStats {
   pointsAgainst: number;
   luckFactor: number;
   form: FormEntry[];
+  /** The current run of wins or losses; null after a draw or before any match. */
+  streak: { result: 'W' | 'L'; length: number } | null;
+  /** Places gained (+) or lost (−) since last gameweek; null when there is no last gameweek. */
+  rankChange: number | null;
 }
 
 export interface GameweekData {
