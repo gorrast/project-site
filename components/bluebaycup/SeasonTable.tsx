@@ -19,6 +19,7 @@ import { MetricGroup, quietItemProps } from '@/components/ui/Motion'
 import { cn } from '@/lib/utils'
 import { PlayerSeasonStats } from './types'
 import { FormRow } from './FormChip'
+import { RankChange, StreakBadge } from './SeasonProgress'
 
 interface SeasonTableProps {
   data: PlayerSeasonStats[]
@@ -45,10 +46,13 @@ const columns: ColumnDef<PlayerSeasonStats>[] = [
   {
     accessorKey: 'rank',
     header: 'Rank',
-    meta: { className: 'w-10' },
-    cell: ({ getValue }) => (
-      <span className={cn('font-mono text-[13px]', getValue<number>() <= 3 ? 'text-ink' : 'text-ink-3')}>
-        {getValue<number>()}
+    meta: { className: 'w-14' },
+    cell: ({ row, getValue }) => (
+      <span className="inline-flex items-baseline gap-1.5">
+        <span className={cn('font-mono text-[13px]', getValue<number>() <= 3 ? 'text-ink' : 'text-ink-3')}>
+          {getValue<number>()}
+        </span>
+        <RankChange change={row.original.rankChange} />
       </span>
     ),
   },
@@ -62,6 +66,7 @@ const columns: ColumnDef<PlayerSeasonStats>[] = [
         // The click bubbles to the row's handler; the button makes the row reachable by keyboard.
         <button type="button" aria-pressed={selected} className="flex cursor-pointer items-center gap-2 font-medium">
           {row.original.playerName}
+          <StreakBadge streak={row.original.streak} />
           <span className={cn('size-1.5 shrink-0 rounded-full', selected && 'bg-accent')} />
         </button>
       )
@@ -159,11 +164,15 @@ export default function SeasonTable({ data, focusId, onFocus }: SeasonTableProps
                 selected ? 'border-accent bg-accent-soft' : 'border-line bg-surface'
               )}
             >
-              <span className={cn('w-6 shrink-0 text-center font-mono text-[13px]', p.rank <= 3 ? 'text-ink' : 'text-ink-3')}>
-                {p.rank}
+              <span className="flex w-6 shrink-0 flex-col items-center">
+                <span className={cn('font-mono text-[13px]', p.rank <= 3 ? 'text-ink' : 'text-ink-3')}>{p.rank}</span>
+                <RankChange change={p.rankChange} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{p.playerName}</span>
+                <span className="flex items-center gap-2">
+                  <span className="truncate text-[15px] font-medium">{p.playerName}</span>
+                  <StreakBadge streak={p.streak} />
+                </span>
                 <span className="mt-1 block font-mono text-xs text-ink-3">
                   {p.wins}W {p.draws}D {p.losses}L · PF {p.pointsFor} · PA {p.pointsAgainst}
                 </span>
