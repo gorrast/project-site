@@ -35,6 +35,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: uv run scripts/bluebaycup_update.py
 
+      # The site's "Update data" button reads this step's name (api/index.py, _NOTIFY_STEP): keep them in step.
       - name: Push notification on new gameweek
         if: steps.update.outputs.updated == 'true'
         run: curl -sf -d "BlueBayCup updated to gameweek ${{ steps.update.outputs.gameweek }}" "https://ntfy.sh/${{ secrets.NTFY_TOPIC }}"
