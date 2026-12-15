@@ -1,3 +1,4 @@
+import os
 from typing import List, Literal, Optional
 
 import requests
@@ -823,6 +824,26 @@ def create_season(body: SeasonCreateBody, username: str = Depends(require_admin)
     client.table("team_stats").insert(initial_stats).execute()
 
     return {"success": True, "seasonId": season["season_id"]}
+
+
+@app.post("/api/bluebaycup/admin/run-update")
+def run_update(username: str = Depends(require_admin)):
+    """Starts the BlueBayCup update GitHub workflow now instead of waiting for its daily run."""
+    token = os.environ.get("GITHUB_DISPATCH_TOKEN")
+    if not token:
+        raise HTTPException(status_code=500, detail="GITHUB_DISPATCH_TOKEN is not set")
+    try:
+        resp = requests.post(
+            "https://api.github.com/repos/gorrast/project-site/actions/workflows/bluebaycup-update.yml/dispatches",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+            json={"ref": "main"},
+            timeout=15,
+        )
+    except requests.RequestException:
+        raise HTTPException(status_code=502, detail="Couldn't reach GitHub")
+    if resp.status_code != 204:
+        raise HTTPException(status_code=502, detail=f"GitHub refused the run ({resp.status_code})")
+    return {"success": True}
 
 
 @app.post("/api/bluebaycup/admin/gameweek")

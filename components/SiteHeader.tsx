@@ -7,6 +7,7 @@ import { Moon, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useReducedMotion } from 'motion/react'
 import { buttonVariants } from '@/components/ui/button'
+import { RunUpdateButton } from '@/components/bluebaycup/RunUpdateButton'
 
 // First match wins. `project` is the data-project key (the pop colour).
 const PROJECTS = [
@@ -50,6 +51,7 @@ export function SiteHeader() {
           </>
         )}
         <div className="flex-1" />
+        {current?.path.startsWith('/bluebaycup') && <RunUpdateButton />}
         <Link href="/#projects" className="rounded-full px-3 py-2 text-sm whitespace-nowrap text-ink-2 transition-colors hover:bg-surface-2">
           Projects
         </Link>
