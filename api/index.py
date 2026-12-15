@@ -826,24 +826,54 @@ def create_season(body: SeasonCreateBody, username: str = Depends(require_admin)
     return {"success": True, "seasonId": season["season_id"]}
 
 
-@app.post("/api/bluebaycup/admin/run-update")
-def run_update(username: str = Depends(require_admin)):
-    """Starts the BlueBayCup update GitHub workflow now instead of waiting for its daily run."""
+_ACTIONS_API = "https://api.github.com/repos/gorrast/project-site/actions"
+_NOTIFY_STEP = "Push notification on new gameweek"  # runs only when the update found new data
+
+
+def _github(method: str, path: str, **kwargs) -> requests.Response:
     token = os.environ.get("GITHUB_DISPATCH_TOKEN")
     if not token:
         raise HTTPException(status_code=500, detail="GITHUB_DISPATCH_TOKEN is not set")
     try:
-        resp = requests.post(
-            "https://api.github.com/repos/gorrast/project-site/actions/workflows/bluebaycup-update.yml/dispatches",
+        return requests.request(
+            method,
+            f"{_ACTIONS_API}{path}",
             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
-            json={"ref": "main"},
             timeout=15,
+            **kwargs,
         )
     except requests.RequestException:
         raise HTTPException(status_code=502, detail="Couldn't reach GitHub")
-    if resp.status_code != 204:
+
+
+def update_result(jobs: list[dict]) -> str:
+    """running, failed, updated or no_change, from a run's jobs as GitHub lists them."""
+    if not jobs or any(j.get("status") != "completed" for j in jobs):
+        return "running"
+    if any(j.get("conclusion") != "success" for j in jobs):
+        return "failed"
+    steps = [s for j in jobs for s in j.get("steps") or []]
+    return "updated" if any(s.get("name") == _NOTIFY_STEP and s.get("conclusion") == "success" for s in steps) else "no_change"
+
+
+@app.post("/api/bluebaycup/admin/run-update")
+def run_update(username: str = Depends(require_admin)):
+    """Starts the BlueBayCup update GitHub workflow now instead of waiting for its daily run."""
+    resp = _github(
+        "POST", "/workflows/bluebaycup-update.yml/dispatches", json={"ref": "main", "return_run_details": True}
+    )
+    if resp.status_code not in (200, 204):
         raise HTTPException(status_code=502, detail=f"GitHub refused the run ({resp.status_code})")
-    return {"success": True}
+    run_id = resp.json().get("workflow_run_id") if resp.status_code == 200 else None
+    return {"success": True, "runId": run_id}
+
+
+@app.get("/api/bluebaycup/admin/run-update/{run_id}")
+def run_update_status(run_id: int, username: str = Depends(require_admin)):
+    resp = _github("GET", f"/runs/{run_id}/jobs")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"GitHub refused the lookup ({resp.status_code})")
+    return {"result": update_result(resp.json().get("jobs") or []), "url": f"https://github.com/gorrast/project-site/actions/runs/{run_id}"}
 
 
 @app.post("/api/bluebaycup/admin/gameweek")
