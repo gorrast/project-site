@@ -95,25 +95,29 @@ export function closestPair(people: PlayPilotRating[][]) {
 }
 
 /**
- * The spread to expect from someone who mostly watches films they think they'll like: a bell curve
- * around 7 rather than the middle of the scale. Checked against five public profiles with
- * 1,300–3,000 ratings each: the curve that fits them best has its mean at 7.15 and the same width.
+ * How PlayPilot users spread their scores: the average share at each score from 1 to 10 over 387
+ * randomly picked public profiles with at least 50 ratings (108,377 ratings, December 2026).
+ * Everyone counts the same, however much they've rated. The mean is 7.4.
  */
-const EXPECTED_MEAN = 7
-const EXPECTED_WIDTH = 1.6
-const curve = Array.from({ length: 10 }, (_, i) => Math.exp(-(((i + 1 - EXPECTED_MEAN) / EXPECTED_WIDTH) ** 2) / 2))
-export const EXPECTED_SHARES = curve.map(height => height / sum(curve))
+const SAMPLED_PERCENT = [0.4, 0.5, 0.9, 2.2, 5.6, 13.1, 27.0, 28.9, 14.6, 6.9]
+export const EXPECTED_SHARES = SAMPLED_PERCENT.map(p => p / sum(SAMPLED_PERCENT))
 
-/** Says how someone's ratings differ from the expected spread. Null below MIN_SHARED ratings. */
-function describeStyle(scores: number[]): string | null {
+export const RATING_LEVELS = ['Very harsh', 'Harsh', 'Normal', 'Generous', 'Very generous']
+/** Averages that split the same people: a tenth are below the first, a quarter below the second, and the same from the top. */
+const LEVEL_LIMITS = [6.7, 7.05, 7.75, 8]
+/** Nine in ten of them have a standard deviation above the first, and nine in ten below the second. */
+const USUAL_WIDTH = [1, 1.8]
+
+/** Compares someone's scores with other PlayPilot users'. Null below MIN_SHARED ratings. */
+function describeStyle(scores: number[]) {
   if (scores.length < MIN_SHARED) return null
   const average = mean(scores)
   const width = Math.sqrt(mean(scores.map(s => (s - average) ** 2)))
-  const level = average - EXPECTED_MEAN >= 0.5 ? 'High scores' : average - EXPECTED_MEAN <= -0.5 ? 'Low scores' : null
-  const range = width < EXPECTED_WIDTH * 0.8 ? 'narrow range' : width > EXPECTED_WIDTH * 1.2 ? 'wide range' : null
-  if (level && range) return `${level}, ${range}`
-  if (range) return range[0].toUpperCase() + range.slice(1)
-  return level ?? 'As expected'
+  return {
+    /** Place in RATING_LEVELS. */
+    level: LEVEL_LIMITS.filter(limit => average >= limit).length,
+    range: width < USUAL_WIDTH[0] ? 'Narrow range' : width > USUAL_WIDTH[1] ? 'Wide range' : null,
+  }
 }
 
 /** How one person uses the scale. `counts` has their number of ratings at each score from 1 to 10. */
