@@ -51,10 +51,15 @@ const PIN = 5
 /** Figures in the first person's colour read as "yours"; the rest are told apart by column order. */
 export const figureColor = (person: number) => (person === 0 ? 'text-accent-text' : 'text-ink')
 
-const position = (score: number) => `${((score - 1) / 9) * 100}%`
-
-/** Everyone's score on a 1–10 line; null leaves a person out. Decorative: always print the figures beside it. */
-export function ScoreTrack({ people, scores, className }: { people: Marked[]; scores: (number | null)[]; className?: string }) {
+/** Everyone's score on a line from `from` to `to`; null leaves a person out. Decorative: always print the figures beside it. */
+export function ScoreTrack({ people, scores, from = 1, to = 10, className }: {
+  people: Marked[]
+  scores: (number | null)[]
+  from?: number
+  to?: number
+  className?: string
+}) {
+  const position = (score: number) => `${((score - from) / (to - from)) * 100}%`
   const known = scores.filter(score => score !== null)
   return (
     <div aria-hidden className={cn('px-[11px]', className)}>

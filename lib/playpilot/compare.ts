@@ -103,6 +103,14 @@ export function closestPair(people: PlayPilotRating[][]) {
 const TARGET_PERCENT = [0.5, 0.6, 1.3, 3.1, 7.7, 16.9, 27.5, 25.0, 12.4, 5.0]
 export const TARGET_SHARES = TARGET_PERCENT.map(p => p / sum(TARGET_PERCENT))
 
+/** The half points around all the scores, so a track can zoom in on the part of the scale in use. */
+export function scoreRange(scores: number[]): [from: number, to: number] {
+  const from = Math.floor(Math.min(...scores) * 2) / 2
+  const to = Math.ceil(Math.max(...scores) * 2) / 2
+  // At least a point wide, so tiny differences don't look large.
+  return to - from >= 1 ? [from, to] : from >= 9 ? [9, 10] : [from, from + 1]
+}
+
 export const RATING_LEVELS = ['Very harsh', 'Harsh', 'Normal', 'Generous', 'Very generous']
 /** The 10th, 25th, 75th and 90th percentile of those profiles' averages, moved down 0.3 like the target. */
 const LEVEL_LIMITS = [6.4, 6.75, 7.45, 7.7]

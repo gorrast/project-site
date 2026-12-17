@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/SectionHeading'
-import { genreScores, MIN_TITLES_PER_GENRE, NEUTRAL_SCORE } from '@/lib/playpilot/compare'
+import { genreScores, MIN_TITLES_PER_GENRE, NEUTRAL_SCORE, scoreRange } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
 import { CELL_WIDTH, figureColor, MarkRow, PersonLegend, ScoreCells, ScoreTrack } from './ScoreTrack'
 import type { Person } from './types'
@@ -16,6 +16,9 @@ export default function GenreTaste({ people }: { people: Person[] }) {
   const genres = useMemo(() => genreScores(people.map(p => p.ratings)), [people])
   const [all, setAll] = useState(false)
   if (genres.length === 0) return null
+
+  // One scale for every genre, so the rows can be compared.
+  const [from, to] = scoreRange(genres.flatMap(g => g.tastes.flatMap(t => t?.score ?? [])))
 
   const numbered = people[0].numbered
   const wide = people.length > 3
@@ -32,7 +35,12 @@ export default function GenreTaste({ people }: { people: Person[] }) {
   const header = (
     <>
       <span className={numbered ? 'max-md:hidden' : wide ? 'max-[359px]:hidden' : undefined} />
-      {!numbered && <span className="max-md:hidden" />}
+      {!numbered && (
+        <span className="flex justify-between px-[11px] font-mono text-[11px] text-ink-3 tabular-nums max-md:hidden">
+          <span className="w-0 text-center whitespace-nowrap"><span className="inline-block -translate-x-1/2">{from.toFixed(1)}</span></span>
+          <span className="w-0 text-center whitespace-nowrap"><span className="inline-block -translate-x-1/2">{to.toFixed(1)}</span></span>
+        </span>
+      )}
       <MarkRow people={people} width={square} className={numbered ? undefined : 'md:hidden'} />
       {!numbered && <MarkRow people={people} width="w-9" className="gap-3 max-md:hidden" />}
     </>
@@ -46,7 +54,7 @@ export default function GenreTaste({ people }: { people: Person[] }) {
           <>
             <p>How much each person likes a genre, from their average and how many titles they&apos;ve rated in it. On larger screens that number is under the score.</p>
             <p>Few ratings keep the score near the neutral {NEUTRAL_SCORE}. With fewer than {MIN_TITLES_PER_GENRE} it&apos;s a dash.</p>
-            <p>The genres where people differ most come first.</p>
+            <p>The genres where people differ most come first.{!numbered && ' On larger screens the line only covers the scores in use, shown at its ends, so differences look bigger than on a full 1–10 scale.'}</p>
           </>
         }
       >
@@ -70,6 +78,8 @@ export default function GenreTaste({ people }: { people: Person[] }) {
                   <ScoreTrack
                     people={people}
                     scores={tastes.map(t => t?.score ?? null)}
+                    from={from}
+                    to={to}
                     className="max-md:hidden"
                   />
                   <div className="flex gap-3 font-mono text-sm font-medium tabular-nums max-md:hidden">
