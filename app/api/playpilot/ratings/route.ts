@@ -3,6 +3,10 @@ import { fetchAllRatings } from '@/lib/playpilot/fetchRatings';
 
 export const runtime = 'edge';
 
+// `next dev` answers with made-up ratings, because Cloudflare blocks lookups from home networks.
+// Vercel builds, preview included, always run as production and never get here.
+const USE_DUMMY_DATA = process.env.NODE_ENV === 'development' && process.env.PLAYPILOT_DATA !== 'live';
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const username = searchParams.get('username')?.trim();
@@ -23,6 +27,12 @@ export async function GET(request: Request) {
       };
 
       try {
+        if (USE_DUMMY_DATA) {
+          const { dummyLookup } = await import('@/lib/playpilot/dummyRatings');
+          const profile = await dummyLookup(username, info => send({ type: 'retry', ...info }));
+          send({ type: 'done', username, ...profile, dummy: true });
+          return;
+        }
         const { uuid, totalRatings } = await resolveProfileUuid(username, {
           onRetry: info => send({ type: 'retry', ...info }),
         });

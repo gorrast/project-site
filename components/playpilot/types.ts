@@ -22,4 +22,6 @@ export interface PlayPilotRatingsResponse {
   uuid: string;
   ratings: PlayPilotRating[];
   totalRatings: number | null;
+  /** Made-up ratings, only in local development. */
+  dummy?: boolean;
 }
