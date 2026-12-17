@@ -16,8 +16,9 @@ import { SectionHeading } from '@/components/SectionHeading'
 
 /** At most this many people are fetched at once; each takes dozens of requests to PlayPilot. */
 const PARALLEL_LOOKUPS = 4
-/** How long the finished progress rows stay before the results replace them. */
+/** How long the finished progress rows stay before the results replace them: longer when there's a check mark to draw. */
 const SETTLE_MS = 900
+const SETTLE_ALL_DONE_MS = 1700
 
 const normalize = (username: string) => username.toLowerCase().replace(/\s+/g, '')
 
@@ -34,13 +35,14 @@ export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string
 
   const loading = lookups.some(l => l.status === 'loading')
   // Stays on for a moment after the last profile, so its bars can settle before the results appear.
+  const failed = lookups.some(l => l.status === 'failed')
   const [settling, setSettling] = useState(false)
   const busy = loading || settling
   useEffect(() => {
     if (loading || !settling) return
-    const timer = setTimeout(() => setSettling(false), SETTLE_MS)
+    const timer = setTimeout(() => setSettling(false), failed ? SETTLE_MS : SETTLE_ALL_DONE_MS)
     return () => clearTimeout(timer)
-  }, [loading, settling])
+  }, [loading, settling, failed])
 
   const fetchProfile = useCallback(async (name: string, signal: AbortSignal) => {
     const update = (lookup: Lookup) => {
