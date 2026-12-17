@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { SectionHeading } from '@/components/SectionHeading'
-import { EXPECTED_SHARES, MIN_SHARED, ratingStyle } from '@/lib/playpilot/compare'
+import { TARGET_SHARES, MIN_SHARED, ratingStyle } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
 import { RatingLevel } from './RatingLevel'
 import { PersonMark } from './ScoreTrack'
@@ -14,7 +14,7 @@ const BARS = 'order-last col-span-2 grid grid-cols-10 gap-1 md:order-none md:col
 
 const percent = (share: number) => (share > 0 && share < 0.0005 ? '<0.1%' : `${(share * 100).toFixed(1)}%`)
 
-/** One histogram per person on the same scale, against the expected spread. Highest average first. */
+/** One histogram per person on the same scale, against the target. Highest average first. */
 export default function RatingDistributions({ people, note, children }: { people: Person[]; note?: string; children?: ReactNode }) {
   // Hovering or picking a score compares it across everyone.
   const [hovered, setHovered] = useState<number | null>(null)
@@ -33,7 +33,7 @@ export default function RatingDistributions({ people, note, children }: { people
     [people]
   )
   // Shares, not counts, on one scale: someone with few ratings is as easy to read as someone with thousands.
-  const tallest = Math.max(...EXPECTED_SHARES, ...rows.flatMap(r => r.shares))
+  const tallest = Math.max(...TARGET_SHARES, ...rows.flatMap(r => r.shares))
   const height = (share: number) => `calc(var(--bar) * ${share / tallest})`
 
   return (
@@ -44,8 +44,8 @@ export default function RatingDistributions({ people, note, children }: { people
         info={
           <>
             <p>The bars show the share of each person&apos;s ratings at every score, highest average first.</p>
-            <p>The lines show what&apos;s usual: the average of 387 randomly picked PlayPilot users with at least 50 ratings. Their average score is 7.4.</p>
-            <p>The five steps from very harsh to very generous compare someone&apos;s average with those users. Half of them are normal, and the outer steps are a tenth each. Films and TV count together there, and TV tends to get slightly higher scores.</p>
+            <p>The lines are a target to aim for, with an average of 7.1. It&apos;s the average spread of 387 PlayPilot users, moved down a little because people tend to rate too kindly. Theirs was 7.4.</p>
+            <p>The five steps from very harsh to very generous compare someone&apos;s average with the target. Normal is 6.75 to 7.45. TV tends to get slightly higher scores than films.</p>
           </>
         }
       >
@@ -57,7 +57,7 @@ export default function RatingDistributions({ people, note, children }: { people
           <span className="hidden items-center gap-2 md:flex">
             Share of ratings
             <span aria-hidden className="ml-3 h-0.5 w-5 bg-ink" />
-            Usual
+            Target
           </span>
           <span className="w-[72px] text-right">Average</span>
         </div>
@@ -89,15 +89,15 @@ export default function RatingDistributions({ people, note, children }: { people
                   >
                     <div
                       className={cn('flex flex-col items-center pb-1 whitespace-nowrap font-mono text-[11px] leading-tight tabular-nums', shown !== score && 'invisible')}
-                      // Keeps the figures clear of the expected line when the bar is shorter than it.
-                      style={{ marginBottom: height(Math.max(0, EXPECTED_SHARES[i] - shares[i])) }}
+                      // Keeps the figures clear of the target line when the bar is shorter than it.
+                      style={{ marginBottom: height(Math.max(0, TARGET_SHARES[i] - shares[i])) }}
                     >
                       <div className="font-medium text-ink">{counts[i]}</div>
                       <div className="text-ink-3">{percent(shares[i])}</div>
                     </div>
                     <div className="relative" style={{ height: shares[i] > 0 ? `max(2px, ${height(shares[i])})` : 0 }}>
                       <div className={cn('size-full rounded-t-[2px] bg-accent', shown !== null && shown !== score && 'opacity-35')} />
-                      <div className="absolute inset-x-0 h-0.5 bg-ink" style={{ bottom: height(EXPECTED_SHARES[i]) }} />
+                      <div className="absolute inset-x-0 h-0.5 bg-ink" style={{ bottom: height(TARGET_SHARES[i]) }} />
                     </div>
                     <div className="h-px shrink-0 bg-line-strong/50" />
                   </div>
@@ -127,7 +127,7 @@ export default function RatingDistributions({ people, note, children }: { people
         <p aria-live="polite" className="mt-2 text-center text-xs text-ink-3">
           {shown === null
             ? 'Pick a score to see the figures.'
-            : `Usual: ${percent(EXPECTED_SHARES[shown - 1])} of ratings at ${shown}.`}
+            : `Target: ${percent(TARGET_SHARES[shown - 1])} of ratings at ${shown}.`}
         </p>
       </div>
     </>

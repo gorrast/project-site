@@ -95,20 +95,21 @@ export function closestPair(people: PlayPilotRating[][]) {
 }
 
 /**
- * How PlayPilot users spread their scores: the average share at each score from 1 to 10 over 387
- * randomly picked public profiles with at least 50 ratings (108,377 ratings, December 2026).
- * Everyone counts the same, however much they've rated. The mean is 7.4.
+ * The spread to aim for, as the percentage at each score from 1 to 10. The mean is 7.1.
+ * Based on the average of 387 public profiles with at least 50 ratings (December 2026):
+ * 0.4, 0.5, 0.9, 2.2, 5.6, 13.1, 27.0, 28.9, 14.6, 6.9, with mean 7.4. People rate too kindly,
+ * so a bit over a quarter of each share is moved one score down, which puts 10 at 5%.
  */
-const SAMPLED_PERCENT = [0.4, 0.5, 0.9, 2.2, 5.6, 13.1, 27.0, 28.9, 14.6, 6.9]
-export const EXPECTED_SHARES = SAMPLED_PERCENT.map(p => p / sum(SAMPLED_PERCENT))
+const TARGET_PERCENT = [0.5, 0.6, 1.3, 3.1, 7.7, 16.9, 27.5, 25.0, 12.4, 5.0]
+export const TARGET_SHARES = TARGET_PERCENT.map(p => p / sum(TARGET_PERCENT))
 
 export const RATING_LEVELS = ['Very harsh', 'Harsh', 'Normal', 'Generous', 'Very generous']
-/** Averages that split the same people: a tenth are below the first, a quarter below the second, and the same from the top. */
-const LEVEL_LIMITS = [6.7, 7.05, 7.75, 8]
-/** Nine in ten of them have a standard deviation above the first, and nine in ten below the second. */
+/** The 10th, 25th, 75th and 90th percentile of those profiles' averages, moved down 0.3 like the target. */
+const LEVEL_LIMITS = [6.4, 6.75, 7.45, 7.7]
+/** Nine in ten of the profiles have a standard deviation above the first, and nine in ten below the second. */
 const USUAL_WIDTH = [1, 1.8]
 
-/** Compares someone's scores with other PlayPilot users'. Null below MIN_SHARED ratings. */
+/** Compares someone's scores with the target. Null below MIN_SHARED ratings. */
 function describeStyle(scores: number[]) {
   if (scores.length < MIN_SHARED) return null
   const average = mean(scores)
