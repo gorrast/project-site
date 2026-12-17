@@ -8,6 +8,8 @@ import { countByType, filterByType, TYPE_FILTERS, type TypeFilter } from './type
 import { PlayPilotRatingsResponse } from './types'
 import { loadProfile } from '@/lib/playpilot/loadProfile'
 import type { ResolveProfileRetryInfo } from '@/lib/playpilot/resolveProfile'
+import { Plus, X } from 'lucide-react'
+import { MAX_PEOPLE } from '@/lib/playpilot/compare'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
@@ -16,14 +18,9 @@ import { SectionHeading } from '@/components/SectionHeading'
 
 const normalize = (username: string) => username.toLowerCase().replace(/\s+/g, '')
 
-interface PlayPilotProps {
-  initialUser: string
-  initialOther: string
-}
-
-export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps) {
-  const [username, setUsername] = useState(initialUser)
-  const [other, setOther] = useState(initialOther)
+export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string[] }) {
+  const [usernames, setUsernames] = useState(linkedUsernames.length > 0 ? linkedUsernames : [''])
+  const entered = usernames.map(normalize).filter(Boolean)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [profiles, setProfiles] = useState<PlayPilotRatingsResponse[]>([])
@@ -32,7 +29,7 @@ export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [selectedRating, setSelectedRating] = useState<number | null>(null)
   const request = useRef<AbortController | null>(null)
-  // PlayPilot blocks lookups at random. When one of two fails, trying again only fetches that one.
+  // PlayPilot blocks lookups at random. When some fail, trying again only fetches those.
   const kept = useRef(new Map<string, PlayPilotRatingsResponse>())
 
   useEffect(() => {
@@ -41,7 +38,7 @@ export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps)
     return () => clearTimeout(timer)
   }, [countdown])
 
-  const load = useCallback(async (usernames: string[]) => {
+  const load = useCallback(async (names: string[]) => {
     request.current?.abort()
     const controller = new AbortController()
     const { signal } = controller
@@ -55,57 +52,55 @@ export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps)
     setTypeFilter('all')
     setSelectedRating(null)
 
-    try {
-      const loaded = await Promise.all(usernames.map(async name => {
-        const earlier = kept.current.get(name)
-        if (earlier) return earlier
-        try {
-          const profile = await loadProfile(name, {
-            signal,
-            onRetry: info => {
-              setRetry({ ...info, username: name })
-              setCountdown(Math.round(info.waitMs / 1000))
-            },
-          })
-          kept.current.set(name, profile)
-          return profile
-        } catch (err) {
-          throw new Error(`${name}: ${err instanceof Error ? err.message : 'Failed to fetch ratings'}`)
-        }
-      }))
-      if (!signal.aborted) {
-        setProfiles(loaded)
-        kept.current.clear()
+    const loaded = await Promise.allSettled(names.map(async name => {
+      const earlier = kept.current.get(name)
+      if (earlier) return earlier
+      try {
+        const profile = await loadProfile(name, {
+          signal,
+          onRetry: info => {
+            setRetry({ ...info, username: name })
+            setCountdown(Math.round(info.waitMs / 1000))
+          },
+        })
+        kept.current.set(name, profile)
+        return profile
+      } catch (err) {
+        throw new Error(`${name}: ${err instanceof Error ? err.message : 'Failed to fetch ratings'}`)
       }
-    } catch (err) {
-      if (!signal.aborted) setError(`Couldn't load ratings for ${err instanceof Error ? err.message : 'this profile'}. Check the username, or try again in a minute.`)
-    } finally {
-      if (!signal.aborted) {
-        setLoading(false)
-        setRetry(null)
-        setCountdown(0)
-      }
+    }))
+    if (signal.aborted) return
+
+    const failures = loaded.flatMap(result => (result.status === 'rejected' ? [result.reason.message] : []))
+    if (failures.length > 0) {
+      setError(`Couldn't load ratings for ${failures.join('; ')}. Check the username, or try again in a minute.`)
+    } else {
+      setProfiles(loaded.flatMap(result => (result.status === 'fulfilled' ? [result.value] : [])))
+      kept.current.clear()
     }
+    setLoading(false)
+    setRetry(null)
+    setCountdown(0)
   }, [])
 
   // A shared link carries the usernames, so it loads without a click.
   useEffect(() => {
-    const usernames = [normalize(initialUser), normalize(initialOther)].filter(Boolean)
-    if (usernames.length > 0) load([...new Set(usernames)])
+    const names = [...new Set(linkedUsernames.map(normalize).filter(Boolean))]
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- starts the request the link asks for
+    if (names.length > 0) load(names)
     return () => request.current?.abort()
-  }, [initialUser, initialOther, load])
+  }, [linkedUsernames, load])
 
   function handleSubmit() {
-    const first = normalize(username)
-    const second = normalize(other)
-    if (!first) return
-    if (first === second) {
-      setError('Both fields have the same username. Enter someone else to compare with, or leave the second field empty.')
+    if (entered.length === 0) return
+    const repeated = entered.find((name, i) => entered.indexOf(name) !== i)
+    if (repeated) {
+      setError(`${repeated} is entered more than once. Change or remove one of them.`)
       return
     }
-    const params = new URLSearchParams({ user: first, ...(second && { with: second }) })
+    const params = new URLSearchParams(entered.map((name, i) => [i === 0 ? 'user' : 'with', name]))
     window.history.replaceState(null, '', `?${params}`)
-    load(second ? [first, second] : [first])
+    load(entered)
   }
 
   const data = profiles.length === 1 ? profiles[0] : null
@@ -136,23 +131,52 @@ export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps)
           PlayPilot Compare
         </RevealHeading>
         <p className="max-w-[640px] text-lg leading-relaxed text-pretty text-ink-2">
-          See what two PlayPilot users both like, where they disagree, and what each should watch next.
+          See how a PlayPilot user rates films and series. Add up to three others to find what you all like, where you disagree, and what each should watch next.
         </p>
         <form
           className="mt-3 flex flex-wrap items-end gap-3"
           onSubmit={e => { e.preventDefault(); handleSubmit() }}
         >
-          <label className="flex min-w-[min(100%,260px)] flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Your PlayPilot username</span>
-            <Input type="text" value={username} onChange={e => setUsername(e.target.value)} autoComplete="off" />
-          </label>
-          <label className="flex min-w-[min(100%,260px)] flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Compare with (optional)</span>
-            <Input type="text" value={other} onChange={e => setOther(e.target.value)} autoComplete="off" />
-          </label>
-          <Button type="submit" disabled={loading || !username.trim()}>
-            {other.trim() ? (loading ? 'Comparing…' : 'Compare') : loading ? 'Generating…' : 'Generate'}
-          </Button>
+          {usernames.map((name, i) => (
+            <div key={i} className="flex w-full flex-col gap-1.5 sm:w-[260px]">
+              <label htmlFor={`playpilot-username-${i}`} className="text-[13px] font-medium">
+                {i === 0 ? 'PlayPilot username' : 'Compare with'}
+              </label>
+              <div className="relative">
+                <Input
+                  id={`playpilot-username-${i}`}
+                  type="text"
+                  value={name}
+                  onChange={e => setUsernames(names => names.map((n, j) => (j === i ? e.target.value : n)))}
+                  autoComplete="off"
+                  // Only fields added with the button mount after the first render.
+                  autoFocus={i > 0 && name === ''}
+                  className={i > 0 ? 'pr-10' : undefined}
+                />
+                {i > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setUsernames(names => names.filter((_, j) => j !== i))}
+                    aria-label={`Remove ${name || 'this field'}`}
+                    className="absolute inset-y-0 right-0 inline-flex w-10 cursor-pointer items-center justify-center text-ink-3 hover:text-ink"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            {usernames.length < MAX_PEOPLE && (
+              <Button type="button" variant="secondary" onClick={() => setUsernames(names => [...names, ''])}>
+                <Plus aria-hidden />
+                Add someone
+              </Button>
+            )}
+            <Button type="submit" disabled={loading || entered.length === 0}>
+              {entered.length > 1 ? (loading ? 'Comparing…' : 'Compare') : loading ? 'Loading…' : 'Show ratings'}
+            </Button>
+          </div>
         </form>
         {loading && (
           <p className="text-sm text-ink-3" aria-live="polite">
@@ -168,8 +192,8 @@ export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps)
         )}
       </section>
 
-      {profiles.length === 2 && (
-        <Comparison key={profiles.map(p => p.username).join()} a={profiles[0]} b={profiles[1]} />
+      {profiles.length > 1 && (
+        <Comparison key={profiles.map(p => p.username).join()} profiles={profiles} />
       )}
 
       {data && (

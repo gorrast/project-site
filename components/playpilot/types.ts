@@ -10,6 +10,13 @@ export interface PlayPilotRating {
   streaming: string[];
 }
 
+/** Someone being compared. `index` is their place in the form and decides their mark. */
+export interface Person {
+  index: number;
+  name: string;
+  ratings: PlayPilotRating[];
+}
+
 export interface PlayPilotRatingsResponse {
   username: string;
   uuid: string;

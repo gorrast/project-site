@@ -6,29 +6,34 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SectionHeading } from '@/components/SectionHeading'
-import { LIKED_MIN, RECOMMEND_MIN, recommend, sharedTitles, trackRecord } from '@/lib/playpilot/compare'
+import { LIKED_MIN, MIN_SHARED_TO_PREDICT, RECOMMEND_MIN, recommend, scorePredictor, trackRecord } from '@/lib/playpilot/compare'
+import { joinNames } from './joinNames'
 import { titleMeta } from './titleMeta'
-import type { PlayPilotRating } from './types'
+import type { Person } from './types'
 
 const PAGE = 10
 const ANY_SERVICE = 'any'
 
-export interface Person {
-  name: string
-  ratings: PlayPilotRating[]
-}
-
-/** What one person rated highly and the other hasn't rated, in either direction. */
-export default function Recommendations({ a, b }: { a: Person; b: Person }) {
-  const [receiver, setReceiver] = useState<'a' | 'b'>('a')
+/** What the others rated highly and one person hasn't rated, for any of the people compared. */
+export default function Recommendations({ people }: { people: Person[] }) {
+  const [receiver, setReceiver] = useState(0)
   const [service, setService] = useState('')
   const [limit, setLimit] = useState(PAGE)
 
-  const [to, from] = receiver === 'a' ? [a, b] : [b, a]
-  const { picks, record } = useMemo(() => ({
-    picks: recommend(to.ratings, from.ratings),
-    record: trackRecord(sharedTitles(to.ratings, from.ratings)),
-  }), [to.ratings, from.ratings])
+  const { to, from, picks, sources } = useMemo(() => {
+    const to = people[receiver]
+    const from = people.filter(p => p !== to)
+    return {
+      to,
+      from,
+      picks: recommend(to.ratings, from.map(p => p.ratings)),
+      sources: from.map(p => ({
+        name: p.name,
+        record: trackRecord(to.ratings, p.ratings),
+        fromLine: scorePredictor(to.ratings, p.ratings)?.fromLine,
+      })),
+    }
+  }, [people, receiver])
 
   const services = useMemo(() => {
     const counts = new Map<string, number>()
@@ -41,6 +46,8 @@ export default function Recommendations({ a, b }: { a: Person; b: Person }) {
   const listed = picks.filter(({ title }) =>
     activeService === '' || (activeService === ANY_SERVICE ? title.streaming.length > 0 : title.streaming.includes(activeService))
   )
+  const records = sources.filter(s => s.record.total > 0).map(s => `${s.record.liked} of ${s.record.total} from ${s.name}`)
+  const givers = joinNames(from.map(p => p.name), 'or')
 
   return (
     <>
@@ -48,18 +55,18 @@ export default function Recommendations({ a, b }: { a: Person; b: Person }) {
         title={`Recommended for ${to.name}`}
         caption={
           <>
-            Titles {from.name} rated {RECOMMEND_MIN} or higher and {to.name} hasn&apos;t rated.
-            {record.total > 0 &&
-              ` Of ${from.name}'s high ratings that ${to.name} has also rated, ${to.name} gave ${record.liked} of ${record.total} a ${LIKED_MIN} or higher.`}
+            Titles {givers} rated {RECOMMEND_MIN} or higher and {to.name} hasn&apos;t rated.
+            {records.length > 0 &&
+              ` Of such high ratings on titles ${to.name} has also rated, ${to.name} gave a ${LIKED_MIN} or higher to ${joinNames(records)}.`}
           </>
         }
       >
         <div className="flex max-w-full flex-wrap items-center gap-2.5">
           <Segmented
             label="Recommend for"
-            options={[{ value: 'a', label: `For ${a.name}` }, { value: 'b', label: `For ${b.name}` }]}
-            value={receiver}
-            onChange={value => { setReceiver(value); setLimit(PAGE) }}
+            options={people.map((p, i) => ({ value: String(i), label: `For ${p.name}` }))}
+            value={String(receiver)}
+            onChange={value => { setReceiver(Number(value)); setLimit(PAGE) }}
           />
           <NativeSelect
             aria-label="Streaming service"
@@ -80,22 +87,26 @@ export default function Recommendations({ a, b }: { a: Person; b: Person }) {
       {listed.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line-strong px-6 py-8 text-center text-sm text-ink-3">
           {picks.length === 0
-            ? `${to.name} has already rated everything ${from.name} gave ${RECOMMEND_MIN} or higher.`
+            ? `${to.name} has already rated everything ${givers} gave ${RECOMMEND_MIN} or higher.`
             : 'None of these titles stream there. Pick another service.'}
         </p>
       ) : (
         <div className="rounded-2xl border border-line bg-surface">
-          <Table className="min-w-[640px]">
+          <Table className={from.length > 1 ? 'min-w-[860px]' : 'min-w-[640px]'}>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-28 text-right">Expected</TableHead>
                 <TableHead>Title</TableHead>
-                <TableHead className="text-right">{from.name}</TableHead>
+                {from.map(p => (
+                  <TableHead key={p.index} className="text-right">
+                    <span title={p.name} className="inline-block max-w-[130px] truncate align-middle">{p.name}</span>
+                  </TableHead>
+                ))}
                 <TableHead>Streams in Sweden on</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {listed.slice(0, limit).map(({ title, expected }) => (
+              {listed.slice(0, limit).map(({ title, scores, expected }) => (
                 <TableRow key={title.id}>
                   <TableCell className="text-right font-mono text-xl font-medium text-accent-text tabular-nums">
                     {expected?.toFixed(1) ?? '–'}
@@ -104,7 +115,9 @@ export default function Recommendations({ a, b }: { a: Person; b: Person }) {
                     <div className="font-medium">{title.title}</div>
                     <div className="text-xs text-ink-3">{titleMeta(title)}</div>
                   </TableCell>
-                  <TableCell className="text-right font-mono font-medium tabular-nums">{title.score}</TableCell>
+                  {from.map((p, i) => (
+                    <TableCell key={p.index} className="text-right font-mono font-medium tabular-nums">{scores[i] ?? '–'}</TableCell>
+                  ))}
                   <TableCell className="whitespace-normal text-ink-2">{title.streaming.join(', ') || '–'}</TableCell>
                 </TableRow>
               ))}
@@ -113,11 +126,24 @@ export default function Recommendations({ a, b }: { a: Person; b: Person }) {
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <p className="max-w-[640px] text-xs text-ink-3">
-          Expected is the score {to.name} would probably give, estimated from how both have rated the same titles and genres.
-          It needs at least ten shared titles.
-        </p>
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
+        <details className="max-w-[640px] text-sm leading-relaxed text-ink-2">
+          <summary className="cursor-pointer text-[13px] font-medium text-ink">How the expected score works</summary>
+          <p className="mt-2">It estimates what {to.name} would give a title, from titles they have in common:</p>
+          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5">
+            {sources.map(({ name, fromLine }) => (
+              <li key={name}>
+                {fromLine
+                  ? `When ${name} gives a 10, ${to.name} gives ${fromLine(10).toFixed(1)} on average. For an 8 it's ${fromLine(8).toFixed(1)}.`
+                  : `${name} and ${to.name} share fewer than ${MIN_SHARED_TO_PREDICT} titles, so ${name}'s scores aren't used.`}
+              </li>
+            ))}
+            <li>The title&apos;s genres then move it up or down, if {to.name} usually scores those genres higher or lower than that.</li>
+            {from.length > 1 && (
+              <li>When several people have rated the title, their estimates are combined. Those who predict {to.name} best count most.</li>
+            )}
+          </ul>
+        </details>
         {listed.length > limit && (
           <Button variant="secondary" size="sm" onClick={() => setLimit(l => l + PAGE * 2)}>
             Show {Math.min(PAGE * 2, listed.length - limit)} more of {listed.length}
