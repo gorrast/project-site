@@ -157,7 +157,7 @@ export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string
   return (
     <div className="mx-auto max-w-[1200px] px-[clamp(16px,5vw,40px)] pb-[120px]">
       <section className="flex flex-col gap-3.5 pt-[clamp(40px,8vw,72px)] pb-12">
-        <div className="font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase">Early prototype · Film &amp; TV</div>
+        <div className="font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase">Film &amp; TV · Statistics</div>
         <RevealHeading as="h1" className="text-[clamp(40px,9vw,60px)] leading-none font-semibold tracking-[-0.035em]">
           PlayPilot Compare
         </RevealHeading>

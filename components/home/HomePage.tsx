@@ -47,13 +47,14 @@ const projects = [
   {
     id: 'playpilot',
     title: 'PlayPilot Compare',
-    kind: 'Prototype',
+    kind: 'Film & TV',
     href: '/playpilot',
     image: '/playpilot_raw.png',
-    description: 'Pulls the ratings from PlayPilot profiles and compares them side by side, across films and series.',
-    tags: 'Selenium · Statistics · Film & TV',
-    status: 'Early prototype',
-    cta: 'Open prototype',
+    description:
+      'Compares the film and series ratings of up to ten PlayPilot users: what they agree on, how harshly each one rates, and what to watch next, with predicted scores.',
+    tags: 'Film & TV · Statistics · Recommendations',
+    status: 'Live · ratings fetched on request',
+    cta: 'Compare profiles',
   },
   {
     id: 'food',
@@ -93,8 +94,8 @@ export default function HomePage() {
               Things I&apos;ve been building
             </RevealHeading>
             <p className="max-w-[560px] text-lg leading-[1.6] text-pretty text-ink-2">
-              Fantasy football stats and a model that predicts points, a prediction pool for football tournaments, a
-              comparison tool for PlayPilot profiles, and a grocery tracker built on our Kivra receipts.
+              Fantasy football stats and a model that predicts points, a prediction pool for football tournaments, a way to
+              compare film taste on PlayPilot, and a grocery tracker built on our Kivra receipts.
             </p>
           </div>
           <nav aria-label="Project index" className="flex flex-col border-t border-line">
