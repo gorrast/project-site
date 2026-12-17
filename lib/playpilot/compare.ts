@@ -1,7 +1,6 @@
 import type { PlayPilotRating } from '@/components/playpilot/types'
 
-/** Each person needs their own mark: add one in ScoreTrack.tsx before raising this. */
-export const MAX_PEOPLE = 6
+export const MAX_PEOPLE = 10
 export const LIKED_MIN = 7
 export const DISLIKED_MAX = 5
 export const DISAGREE_GAP = 3
@@ -20,11 +19,18 @@ export interface SharedTitle {
   scores: number[]
 }
 
-export type Region = 'all' | 'liked' | 'disliked' | 'disagree'
+/** A title most of a larger group has rated. Null for those who haven't. */
+export interface GroupTitle {
+  title: PlayPilotRating
+  scores: (number | null)[]
+}
+
+export type Region = 'liked' | 'disliked' | 'disagree'
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
 const mean = (values: number[]) => sum(values) / values.length
 const spread = (scores: number[]) => Math.max(...scores) - Math.min(...scores)
+const known = (scores: (number | null)[]) => scores.filter(score => score !== null)
 
 export function sharedTitles(people: PlayPilotRating[][]): SharedTitle[] {
   const [first, ...rest] = people
@@ -35,9 +41,28 @@ export function sharedTitles(people: PlayPilotRating[][]): SharedTitle[] {
   })
 }
 
-export function inRegion(scores: number[], region: Region): boolean {
+/** How many of `size` people must have rated a title for it to count. Larger groups rarely share one in full. */
+export const ratersNeeded = (size: number) => (size <= 4 ? size : Math.ceil(size / 2))
+
+export function groupTitles(people: PlayPilotRating[][]): GroupTitle[] {
+  const needed = ratersNeeded(people.length)
+  if (needed === people.length) return sharedTitles(people)
+
+  const titles = new Map<string, GroupTitle>()
+  people.forEach((ratings, i) => {
+    for (const title of ratings) {
+      const entry = titles.get(title.id) ?? { title, scores: people.map(() => null) }
+      entry.scores[i] = title.score
+      titles.set(title.id, entry)
+    }
+  })
+  return [...titles.values()].filter(t => known(t.scores).length >= needed)
+}
+
+/** Looks only at those who have rated the title. */
+export function inRegion(all: (number | null)[], region: Region): boolean {
+  const scores = known(all)
   switch (region) {
-    case 'all': return true
     case 'liked': return Math.min(...scores) >= LIKED_MIN
     case 'disliked': return Math.max(...scores) <= DISLIKED_MAX
     case 'disagree': return spread(scores) >= DISAGREE_GAP
@@ -45,16 +70,18 @@ export function inRegion(scores: number[], region: Region): boolean {
 }
 
 /** Puts the titles that best show the region first. */
-export function sortForRegion(shared: SharedTitle[], region: Region): SharedTitle[] {
-  const rank = ({ scores }: SharedTitle) =>
-    region === 'disagree' ? spread(scores) : region === 'disliked' ? -sum(scores) : sum(scores)
-  return [...shared].sort((x, y) => rank(y) - rank(x) || x.title.title.localeCompare(y.title.title))
+export function sortForRegion(titles: GroupTitle[], region: Region): GroupTitle[] {
+  const rank = (title: GroupTitle) => {
+    const scores = known(title.scores)
+    return region === 'disagree' ? spread(scores) : region === 'disliked' ? -mean(scores) : mean(scores)
+  }
+  return [...titles].sort((x, y) => rank(y) - rank(x) || known(y.scores).length - known(x.scores).length || x.title.title.localeCompare(y.title.title))
 }
 
 /** The share of titles where all scores are at most one point apart. Null without shared titles. */
-export function agreement(shared: SharedTitle[]): number | null {
-  if (shared.length === 0) return null
-  return shared.filter(s => spread(s.scores) <= 1).length / shared.length
+export function agreement(titles: GroupTitle[]): number | null {
+  if (titles.length === 0) return null
+  return titles.filter(t => spread(known(t.scores)) <= 1).length / titles.length
 }
 
 /** The two people who agree most, as places in `people`. Null if no pair shares enough titles. */

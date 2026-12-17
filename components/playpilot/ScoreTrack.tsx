@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import type { Person } from './types'
 
 // Shapes that stay visible on top of each other, so equal scores still show everyone.
 const MARKS = [
@@ -10,16 +11,35 @@ const MARKS = [
   'h-2 w-3 bg-[var(--p12)] [clip-path:polygon(0_0,100%_0,50%_100%)]',
 ]
 
-/** A person's mark, used wherever several people appear. `person` is their place in the form. */
-export function PersonMark({ person, className }: { person: number; className?: string }) {
-  return <span aria-hidden className={cn('inline-block shrink-0', MARKS[person], className)} />
+export const MARK_COUNT = MARKS.length
+
+/** Steps of the project colour. Nothing between 50% and 100%: no text colour is readable there in both themes. */
+export const HEAT = [
+  'bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface-2))] text-ink',
+  'bg-[color-mix(in_srgb,var(--accent)_34%,var(--surface-2))] text-ink',
+  'bg-[color-mix(in_srgb,var(--accent)_50%,var(--surface-2))] text-ink',
+  'bg-accent text-accent-ink',
+]
+
+type Marked = Pick<Person, 'index' | 'numbered'>
+
+/** A person's mark, used wherever several people appear. */
+export function PersonMark({ person, className }: { person: Marked; className?: string }) {
+  if (person.numbered) {
+    return (
+      <span aria-hidden className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-3 font-mono text-[11px] font-medium text-ink', className)}>
+        {person.index + 1}
+      </span>
+    )
+  }
+  return <span aria-hidden className={cn('inline-block shrink-0', MARKS[person.index], className)} />
 }
 
-export function PersonLegend({ people }: { people: { index: number; name: string }[] }) {
+export function PersonLegend({ people }: { people: Person[] }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-ink-2">
       {people.map(p => (
-        <span key={p.index} className="inline-flex items-center gap-2.5"><PersonMark person={p.index} />{p.name}</span>
+        <span key={p.index} className="inline-flex items-center gap-2.5"><PersonMark person={p} />{p.name}</span>
       ))}
     </div>
   )
@@ -34,7 +54,7 @@ export const figureColor = (person: number) => (person === 0 ? 'text-accent-text
 const position = (score: number) => `${((score - 1) / 9) * 100}%`
 
 /** Everyone's score on a 1–10 line; null leaves a person out. Decorative: always print the figures beside it. */
-export function ScoreTrack({ people, scores, className }: { people: { index: number }[]; scores: (number | null)[]; className?: string }) {
+export function ScoreTrack({ people, scores, className }: { people: Marked[]; scores: (number | null)[]; className?: string }) {
   const known = scores.filter(score => score !== null)
   return (
     <div aria-hidden className={cn('px-[11px]', className)}>
@@ -44,15 +64,42 @@ export function ScoreTrack({ people, scores, className }: { people: { index: num
           className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink-3"
           style={{ left: position(Math.min(...known)), right: `calc(100% - ${position(Math.max(...known))})` }}
         />
-        {people.map(({ index }, i) => {
+        {people.map((person, i) => {
+          const { index } = person
           const score = scores[i]
           return score !== null && (
             <span key={index} className={cn('absolute', index === PIN ? '-top-1.5' : 'top-1/2')} style={{ left: position(score) }}>
-              <PersonMark person={index} className="absolute -translate-1/2" />
+              <PersonMark person={person} className="absolute -translate-1/2" />
             </span>
           )
         })}
       </div>
+    </div>
+  )
+}
+
+const heatStep = (score: number) => (score < 5 ? -1 : score < 6.5 ? 0 : score < 7.5 ? 1 : score < 8.5 ? 2 : 3)
+
+/** One shaded square per person, for more people than a track can show. `notes` go under the scores. */
+export function ScoreCells({ people, scores, notes, digits = 0 }: { people: Person[]; scores: (number | null)[]; notes?: number[]; digits?: number }) {
+  return (
+    <div className="flex gap-[3px] font-mono text-sm font-medium tabular-nums">
+      {people.map((p, i) => {
+        const score = scores[i]
+        return (
+          <div
+            key={p.index}
+            title={p.name}
+            className={cn(
+              'flex max-w-9 min-w-0 flex-1 flex-col items-center justify-center rounded-[6px] py-1 leading-tight md:w-9 md:flex-none',
+              score === null ? 'text-ink-3' : (HEAT[heatStep(score)] ?? 'bg-surface-2 text-ink')
+            )}
+          >
+            <span><span className="sr-only">{p.name} </span>{score?.toFixed(digits) ?? '–'}</span>
+            {notes && <span className="text-[10px] font-normal">{notes[i]}<span className="sr-only"> rated</span></span>}
+          </div>
+        )
+      })}
     </div>
   )
 }

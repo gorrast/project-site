@@ -62,12 +62,24 @@ export default function Recommendations({ people }: { people: Person[] }) {
         }
       >
         <div className="flex max-w-full flex-wrap items-center gap-2.5">
-          <Segmented
-            label="Recommend for"
-            options={people.map((p, i) => ({ value: String(i), label: `For ${p.name}` }))}
-            value={String(receiver)}
-            onChange={value => { setReceiver(Number(value)); setLimit(PAGE) }}
-          />
+          {to.numbered ? (
+            <NativeSelect
+              aria-label="Recommend for"
+              variant="pill"
+              value={receiver}
+              onChange={e => { setReceiver(Number(e.target.value)); setLimit(PAGE) }}
+              className="w-[210px]"
+            >
+              {people.map((p, i) => <option key={p.index} value={i}>For {p.name}</option>)}
+            </NativeSelect>
+          ) : (
+            <Segmented
+              label="Recommend for"
+              options={people.map((p, i) => ({ value: String(i), label: `For ${p.name}` }))}
+              value={String(receiver)}
+              onChange={value => { setReceiver(Number(value)); setLimit(PAGE) }}
+            />
+          )}
           <NativeSelect
             aria-label="Streaming service"
             variant="pill"
@@ -92,7 +104,7 @@ export default function Recommendations({ people }: { people: Person[] }) {
         </p>
       ) : (
         <div className="rounded-2xl border border-line bg-surface">
-          <Table className={from.length > 1 ? 'min-w-[860px]' : 'min-w-[640px]'}>
+          <Table className={to.numbered ? 'min-w-[1280px]' : from.length > 1 ? 'min-w-[860px]' : 'min-w-[640px]'}>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-28 text-right">Expected</TableHead>

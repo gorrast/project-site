@@ -1,22 +1,15 @@
 'use client'
 
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { inRegion, type Region, type SharedTitle } from '@/lib/playpilot/compare'
+import { inRegion, type Region, type GroupTitle } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
-import { PersonMark } from './ScoreTrack'
+import { HEAT, PersonMark } from './ScoreTrack'
 import type { Person } from './types'
 
 /** One square: the score on the horizontal axis and the one on the vertical axis. */
 export type Cell = [number, number]
 
 const SCORES = Array.from({ length: 10 }, (_, i) => i + 1)
-// Nothing between 50% and 100%: no text colour is readable there in both themes.
-const FILLS = [
-  'bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface-2))] text-ink',
-  'bg-[color-mix(in_srgb,var(--accent)_34%,var(--surface-2))] text-ink',
-  'bg-[color-mix(in_srgb,var(--accent)_50%,var(--surface-2))] text-ink',
-  'bg-accent text-accent-ink',
-]
 const ARROWS: Record<string, Cell> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -25,11 +18,11 @@ const ARROWS: Record<string, Cell> = {
 }
 
 const clamp = (score: number) => Math.min(10, Math.max(1, score))
-export const cellKey = (scores: number[]) => scores.map(Math.round).join('-')
+export const cellKey = (scores: (number | null)[]) => scores.map(score => Math.round(score ?? 0)).join('-')
 
 interface TasteMapProps {
   people: [Person, Person]
-  shared: SharedTitle[]
+  shared: GroupTitle[]
   region: Region
   cell: Cell | null
   onSelectCell: (cell: Cell | null) => void
@@ -60,7 +53,7 @@ export default function TasteMap({ people: [across, up], shared, region, cell, o
   return (
     <div className="self-start rounded-2xl border border-line bg-surface p-4 sm:p-5">
       <p className="mb-3 flex items-center gap-2 text-[13px] text-ink-2">
-        <PersonMark person={up.index} />
+        <PersonMark person={up} />
         <span className="min-w-0 truncate">{up.name}&apos;s score, upwards</span>
       </p>
       <div
@@ -92,8 +85,8 @@ export default function TasteMap({ people: [across, up], shared, region, cell, o
                 className={cn(
                   'aspect-square rounded-[6px]',
                   count === 0
-                    ? cn('cursor-default', lit && region !== 'all' && !cell ? 'bg-accent-soft' : 'bg-page')
-                    : cn('cursor-pointer', lit ? FILLS[level] : 'bg-surface-2 text-ink-3'),
+                    ? cn('cursor-default', lit && !cell ? 'bg-accent-soft' : 'bg-page')
+                    : cn('cursor-pointer', lit ? HEAT[level] : 'bg-surface-2 text-ink-3'),
                   selected && 'outline-2 outline-offset-1 outline-ink'
                 )}
               >
@@ -108,7 +101,7 @@ export default function TasteMap({ people: [across, up], shared, region, cell, o
         ))}
       </div>
       <p className="mt-2 flex items-center justify-end gap-2 text-[13px] text-ink-2">
-        <PersonMark person={across.index} />
+        <PersonMark person={across} />
         <span className="min-w-0 truncate">{across.name}&apos;s score, to the right</span>
       </p>
     </div>

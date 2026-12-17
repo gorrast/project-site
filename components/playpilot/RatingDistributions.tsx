@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { SectionHeading } from '@/components/SectionHeading'
 import { EXPECTED_SHARES, MIN_SHARED, ratingStyle } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
@@ -15,7 +15,7 @@ const BAR_HEIGHT = 96
 const percent = (share: number) => (share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`)
 
 /** One histogram per person on the same scale, against the expected spread. Highest average first. */
-export default function RatingDistributions({ people }: { people: Person[] }) {
+export default function RatingDistributions({ people, note, children }: { people: Person[]; note?: string; children?: ReactNode }) {
   // Hovering or picking a score compares it across everyone.
   const [hovered, setHovered] = useState<number | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
@@ -40,8 +40,10 @@ export default function RatingDistributions({ people }: { people: Person[] }) {
     <>
       <SectionHeading
         title="Rating distribution"
-        caption="The share of each person's ratings at every score, highest average first. The lines show what to expect from someone who mostly picks films they think they'll like: a bell curve around 7."
-      />
+        caption={`The share of each person's ratings at every score, highest average first. The lines show what to expect from someone who mostly picks films they think they'll like: a bell curve around 7.${note ? ` ${note}` : ''}`}
+      >
+        {children}
+      </SectionHeading>
       <div className="rounded-2xl border border-line bg-surface px-4 pt-3 pb-4 sm:px-6" onMouseLeave={() => setHovered(null)}>
         <div className={cn(ROW, 'py-2 font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase')}>
           <span>Person</span>
@@ -57,7 +59,7 @@ export default function RatingDistributions({ people }: { people: Person[] }) {
             <li key={person.index} className={cn(ROW, 'border-t border-line py-3')}>
               <div className="min-w-0 self-center">
                 <div className="flex items-center gap-2.5 text-sm font-medium">
-                  <span className="flex w-[22px] shrink-0 justify-center"><PersonMark person={person.index} /></span>
+                  <span className="flex w-[22px] shrink-0 justify-center"><PersonMark person={person} /></span>
                   <span className="truncate" title={person.name}>{person.name}</span>
                 </div>
                 <div className="pl-8 text-xs text-ink-3">{total} {total === 1 ? 'rating' : 'ratings'}</div>

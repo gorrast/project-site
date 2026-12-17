@@ -13,6 +13,8 @@ export interface PlayPilotRating {
 /** Someone being compared. `index` is their place in the form and decides their mark. */
 export interface Person {
   index: number;
+  /** Shown by number instead of shape, when there are more people than shapes. */
+  numbered: boolean;
   name: string;
   ratings: PlayPilotRating[];
 }

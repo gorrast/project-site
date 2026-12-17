@@ -35,7 +35,7 @@ Predicted Fantasy Premier League points per player, shown on a pitch view and in
 
 ### PlayPilot Compare — `/playpilot`
 
-Looks up movie and TV ratings on PlayPilot profiles. Up to six profiles can be compared, in any combination: what they all liked or disliked, where they disagree, how each spreads their scores, and what each should watch next. `/playpilot?user=<a>&with=<b>&with=<c>` links straight to a comparison.
+Looks up movie and TV ratings on PlayPilot profiles. Up to ten profiles can be compared, in any combination: what they all liked or disliked, where they disagree, how each spreads their scores, and what each should watch next. `/playpilot?user=<a>&with=<b>&with=<c>` links straight to a comparison.
 
 - **Stack:** Next.js only — a TypeScript route handler, no Python or database.
 - **Frontend:** `components/playpilot/`; the comparison and recommendation maths is in `lib/playpilot/compare.ts`
