@@ -22,6 +22,12 @@ const SETTLE_ALL_DONE_MS = 1700
 
 const normalize = (username: string) => username.toLowerCase().replace(/\s+/g, '')
 
+/** Keeps the address shareable: it always opens what's on the page. */
+function showInUrl(names: string[]) {
+  const params = new URLSearchParams(names.map((name, i) => [i === 0 ? 'user' : 'with', name]))
+  window.history.replaceState(null, '', names.length > 0 ? `?${params}` : window.location.pathname)
+}
+
 export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string[] }) {
   const [usernames, setUsernames] = useState(linkedUsernames)
   const entered = usernames.map(normalize).filter(Boolean)
@@ -96,8 +102,7 @@ export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string
       setError(`${repeated} is entered more than once. Change or remove one of them.`)
       return
     }
-    const params = new URLSearchParams(entered.map((name, i) => [i === 0 ? 'user' : 'with', name]))
-    window.history.replaceState(null, '', `?${params}`)
+    showInUrl(entered)
 
     const done = lookups.filter(l => l.status === 'done')
     const reuse = done.filter(l => entered.includes(l.username))
@@ -106,6 +111,13 @@ export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string
     // Adding someone leaves the current results up; swapping someone out would show a half comparison.
     const held = reuse.length < done.length
     load(entered, reuse.map(l => ({ ...l, held })))
+  }
+
+  function handleRemove(name: string) {
+    const remaining = lookups.filter(l => l.username !== normalize(name))
+    if (remaining.length === lookups.length) return
+    setLookups(list => list.filter(l => l.username !== normalize(name)))
+    showInUrl(remaining.map(l => l.username))
   }
 
   function handleRetry(name: string) {
@@ -153,7 +165,7 @@ export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string
           See how a PlayPilot user rates films and series. Add others to find what you all like, where you disagree, how you each rate, and what each should watch next.
         </p>
         <form className="mt-3 flex flex-col items-start gap-4" onSubmit={e => { e.preventDefault(); handleSubmit() }}>
-          <UsernameFields initial={linkedUsernames} onChange={setUsernames} />
+          <UsernameFields initial={linkedUsernames} onChange={setUsernames} onRemove={handleRemove} />
           <Button type="submit" disabled={busy || entered.length === 0}>
             {entered.length > 1 ? (busy ? 'Comparing…' : 'Compare') : busy ? 'Loading…' : 'Show ratings'}
           </Button>

@@ -24,9 +24,15 @@ function withSpare(fields: Field[]): Field[] {
  * A row of username fields that grows by itself: typing in the last one adds the next, so Tab
  * always has somewhere to go. Emptying a field removes that person.
  */
-export default function UsernameFields({ initial, onChange }: { initial: string[]; onChange: (names: string[]) => void }) {
+export default function UsernameFields({ initial, onChange, onRemove }: {
+  initial: string[]
+  onChange: (names: string[]) => void
+  /** Someone was taken out with the button, or by emptying their field and leaving it. */
+  onRemove: (name: string) => void
+}) {
   const [fields, setFields] = useState(() => withSpare(initial.map((name, id) => ({ id, name }))))
   const inputs = useRef(new Map<number, HTMLInputElement>())
+  const nameOnFocus = useRef('')
 
   function update(next: Field[]) {
     const spared = withSpare(next)
@@ -38,6 +44,7 @@ export default function UsernameFields({ initial, onChange }: { initial: string[
     // Focus moves to the next person, since the button that had it disappears.
     const neighbour = fields[index + 1] ?? fields[index - 1]
     update(fields.filter((_, i) => i !== index))
+    onRemove(fields[index].name)
     if (neighbour) inputs.current.get(neighbour.id)?.focus()
   }
 
@@ -64,6 +71,8 @@ export default function UsernameFields({ initial, onChange }: { initial: string[
                 type="text"
                 value={name}
                 onChange={e => update(fields.map(f => (f.id === id ? { ...f, name: e.target.value } : f)))}
+                onFocus={() => { nameOnFocus.current = name }}
+                onBlur={() => { if (!name.trim() && nameOnFocus.current) onRemove(nameOnFocus.current) }}
                 aria-label={`Username ${i + 1}`}
                 placeholder={i === 0 ? 'Your username' : 'Add someone'}
                 autoComplete="off"
