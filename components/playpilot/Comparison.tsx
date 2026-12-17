@@ -9,7 +9,7 @@ import { agreement, closestPair, sharedTitles } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
 import GenreTaste from './GenreTaste'
 import { joinNames } from './joinNames'
-import RatingStyles from './RatingStyles'
+import RatingDistributions from './RatingDistributions'
 import Recommendations from './Recommendations'
 import { PersonMark } from './ScoreTrack'
 import SharedTitles from './SharedTitles'
@@ -85,7 +85,7 @@ export default function Comparison({ profiles }: { profiles: PlayPilotRatingsRes
 
         {people.length > 2 && (
           <div role="group" aria-label="People to include" className="mb-4 flex flex-wrap gap-2">
-            <button type="button" aria-pressed={excluded.length === 0} onClick={() => setExcluded([])} className={chip(excluded.length === 0)}>
+            <button type="button" aria-pressed={excluded.length === 0} onClick={() => setExcluded(excluded.length === 0 ? people.map(p => p.index) : [])} className={chip(excluded.length === 0)}>
               Everyone
             </button>
             {people.map(({ index, name }) => {
@@ -124,7 +124,7 @@ export default function Comparison({ profiles }: { profiles: PlayPilotRatingsRes
       </RevealSection>
 
       <RevealSection>
-        <RatingStyles people={people} />
+        <RatingDistributions people={people} />
       </RevealSection>
 
       <RevealSection>

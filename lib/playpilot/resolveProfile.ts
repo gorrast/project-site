@@ -80,7 +80,7 @@ export async function resolveProfileUuid(
       const markerIndex = html.indexOf(marker);
 
       if (markerIndex === -1) {
-        throw new Error('Profile not found (invalid username or private profile)');
+        throw new Error('No public profile has this username');
       }
 
       const braceStart = html.indexOf('{', markerIndex + marker.length);
@@ -115,5 +115,5 @@ export async function resolveProfileUuid(
     }
   }
 
-  throw new Error(`Profile page request failed with status ${lastStatus}`);
+  throw new Error(`PlayPilot blocked the lookup (HTTP ${lastStatus}). It usually works again in a minute`);
 }

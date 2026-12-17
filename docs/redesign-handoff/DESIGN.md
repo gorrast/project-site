@@ -147,7 +147,7 @@ Port `components/ui/Motion.tsx` from `gorrast/DH2465` as-is (`motion` and `gsap`
 | View switch | All-time ↔ Season, Food Expenses tabs | Incoming view rises 12px and fades in, 0.5s |
 | Theme switch | Theme toggle | View-transition cross-fade, 0.45s |
 
-Don't animate: hover states beyond colour, table sorting, tooltips, anything on a timer or loop.
+Don't animate: hover states beyond colour, table sorting, tooltips, anything on a timer or loop. One exception: an indicator for a wait of several seconds may pulse while it lasts (PlayPilot's lookups), and stays still under `prefers-reduced-motion`.
 
 **Charts: use Recharts' animation, not a custom wipe.** Recharts already draws lines left to right and grows bars from the baseline (from zero for negative margins too). Configure it rather than adding a clip-path layer on top:
 
