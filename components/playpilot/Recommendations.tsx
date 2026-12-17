@@ -6,7 +6,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SectionHeading } from '@/components/SectionHeading'
-import { LIKED_MIN, MIN_SHARED_TO_PREDICT, RECOMMEND_MIN, recommend, scorePredictor, trackRecord } from '@/lib/playpilot/compare'
+import { LIKED_MIN, MIN_SHARED, RECOMMEND_MIN, recommend, scorePredictor, trackRecord } from '@/lib/playpilot/compare'
 import { joinNames } from './joinNames'
 import { titleMeta } from './titleMeta'
 import type { Person } from './types'
@@ -135,7 +135,7 @@ export default function Recommendations({ people }: { people: Person[] }) {
               <li key={name}>
                 {fromLine
                   ? `When ${name} gives a 10, ${to.name} gives ${fromLine(10).toFixed(1)} on average. For an 8 it's ${fromLine(8).toFixed(1)}.`
-                  : `${name} and ${to.name} share fewer than ${MIN_SHARED_TO_PREDICT} titles, so ${name}'s scores aren't used.`}
+                  : `${name} and ${to.name} share fewer than ${MIN_SHARED} titles, so ${name}'s scores aren't used.`}
               </li>
             ))}
             <li>The title&apos;s genres then move it up or down, if {to.name} usually scores those genres higher or lower than that.</li>

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
 import { inRegion, sortForRegion, type Region, type SharedTitle } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
-import { figureColor, PersonLegend, PersonMark, ScoreTrack } from './ScoreTrack'
+import { figureColor, PersonMark, ScoreTrack } from './ScoreTrack'
 import TasteMap, { cellKey, type Cell } from './TasteMap'
 import { titleMeta } from './titleMeta'
 import type { Person } from './types'
@@ -36,9 +36,6 @@ export default function SharedTitles({ people, shared }: { people: Person[]; sha
         value={region}
         onChange={value => { setRegion(value); setCell(null) }}
       />
-
-      {/* A pair's names are on the taste map's axes. */}
-      {!pair && <PersonLegend people={people} />}
 
       <div className={cn('grid gap-4', pair && 'lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]')}>
         {pair && (

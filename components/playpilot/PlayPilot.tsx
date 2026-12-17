@@ -131,7 +131,7 @@ export default function PlayPilot({ linkedUsernames }: { linkedUsernames: string
           PlayPilot Compare
         </RevealHeading>
         <p className="max-w-[640px] text-lg leading-relaxed text-pretty text-ink-2">
-          See how a PlayPilot user rates films and series. Add up to three others to find what you all like, where you disagree, and what each should watch next.
+          See how a PlayPilot user rates films and series. Add others to find what you all like, where you disagree, who rates kindest, and what each should watch next.
         </p>
         <form
           className="mt-3 flex flex-wrap items-end gap-3"
