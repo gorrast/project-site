@@ -80,16 +80,11 @@ export function ScoreTrack({ people, scores, className }: { people: Marked[]; sc
 
 const heatStep = (score: number) => (score < 5 ? -1 : score < 6.5 ? 0 : score < 7.5 ? 1 : score < 8.5 ? 2 : 3)
 
-const NARROW_CELL = 'max-w-9 min-w-0 flex-1 md:w-9 md:flex-none'
+/** Width of one person's column, shared by the figures and the marks above them. */
+export const CELL_WIDTH = 'max-w-9 min-w-0 flex-1 md:w-9 md:flex-none'
 
 /** One shaded square per person, for more people than a track can show. `notes` go under the scores. */
-export function ScoreCells({ people, scores, notes, digits = 0, cellClassName = NARROW_CELL }: {
-  people: Person[]
-  scores: (number | null)[]
-  notes?: number[]
-  digits?: number
-  cellClassName?: string
-}) {
+export function ScoreCells({ people, scores, notes, digits = 0 }: { people: Person[]; scores: (number | null)[]; notes?: number[]; digits?: number }) {
   return (
     <div className="flex gap-[3px] font-mono text-sm font-medium tabular-nums">
       {people.map((p, i) => {
@@ -100,7 +95,7 @@ export function ScoreCells({ people, scores, notes, digits = 0, cellClassName = 
             title={p.name}
             className={cn(
               'flex flex-col items-center justify-center rounded-[6px] py-1 leading-tight',
-              cellClassName,
+              CELL_WIDTH,
               score === null ? 'text-ink-3' : (HEAT[heatStep(score)] ?? 'bg-surface-2 text-ink')
             )}
           >

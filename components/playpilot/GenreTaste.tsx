@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { SectionHeading } from '@/components/SectionHeading'
 import { genreScores, MIN_TITLES_PER_GENRE, NEUTRAL_SCORE } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
-import { figureColor, PersonLegend, PersonMark, ScoreCells, ScoreTrack } from './ScoreTrack'
+import { CELL_WIDTH, figureColor, PersonLegend, PersonMark, ScoreCells, ScoreTrack } from './ScoreTrack'
 import type { Person } from './types'
 
 /** How much each person likes each genre. Someone with too few ratings in a genre gets a dash and no mark. */
@@ -14,16 +14,17 @@ export default function GenreTaste({ people }: { people: Person[] }) {
 
   const numbered = people[0].numbered
   const wide = people.length > 3
-  // The header and the rows share these, so the names stay above their figures.
+  // The header and the rows share these, so the marks stay above their figures.
   const list = cn('grid gap-x-12 px-4 sm:px-6', !wide && 'lg:grid-cols-2')
   const row = cn(
-    'grid items-center gap-x-4 gap-y-1 py-2',
+    'grid items-center gap-x-4 gap-y-1',
     numbered ? 'md:grid-cols-[minmax(0,1fr)_auto]'
       : wide ? 'md:grid-cols-[150px_minmax(0,1fr)_auto]'
         : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[130px_minmax(0,1fr)_auto]'
   )
-  const figures = cn('flex', numbered ? 'gap-[3px]' : 'gap-2')
-  const figure = wide ? 'min-w-0 max-w-16 flex-1 md:w-16 md:flex-none' : 'w-14 sm:w-16'
+  // Beside the genre name the columns can't flex: they'd shrink to their content, which differs per row.
+  const figure = wide ? CELL_WIDTH : 'w-9'
+  const figures = cn('flex', numbered ? 'gap-[3px]' : 'gap-3')
 
   const header = (
     <>
@@ -31,9 +32,8 @@ export default function GenreTaste({ people }: { people: Person[] }) {
       {!numbered && <span className={cn('hidden', wide ? 'md:block' : 'sm:block')} />}
       <div className={figures}>
         {people.map(p => (
-          <span key={p.index} title={p.name} className={cn('flex flex-col items-center gap-1 text-xs text-ink-2', figure)}>
-            <span className="flex h-[22px] items-center"><PersonMark person={p} /></span>
-            <span className={cn('w-full truncate text-center', wide && 'max-md:hidden')}>{p.name}</span>
+          <span key={p.index} title={p.name} className={cn('flex h-[22px] items-center justify-center', figure)}>
+            <PersonMark person={p} />
           </span>
         ))}
       </div>
@@ -46,21 +46,20 @@ export default function GenreTaste({ people }: { people: Person[] }) {
         title="Taste by genre"
         caption={`How much each person likes a genre, from their average and how many titles they've rated in it (the small figure). Few ratings keep it near the neutral ${NEUTRAL_SCORE}; fewer than ${MIN_TITLES_PER_GENRE} shows a dash. Widest gap first.`}
       >
-        {/* Four or more names don't fit above the figures on a phone. */}
-        {wide && <div className="md:hidden"><PersonLegend people={people} /></div>}
+        <PersonLegend people={people} />
       </SectionHeading>
       <div className="rounded-2xl border border-line bg-surface">
         {/* Sticks below the 64px site header. Screen readers get the name with each figure instead. */}
         <div aria-hidden className={cn(list, 'sticky top-16 z-20 rounded-t-2xl border-b border-line bg-surface')}>
-          <div className={row}>{header}</div>
-          {!wide && <div className={cn(row, 'max-lg:hidden')}>{header}</div>}
+          <div className={cn(row, 'py-1.5')}>{header}</div>
+          {!wide && <div className={cn(row, 'py-1.5 max-lg:hidden')}>{header}</div>}
         </div>
         <ul className={cn(list, 'py-2')}>
           {genres.map(({ genre, tastes, counts }) => (
-            <li key={genre} className={row}>
+            <li key={genre} className={cn(row, 'py-2')}>
               <div className="min-w-0 text-sm font-medium">{genre}</div>
               {numbered ? (
-                <ScoreCells people={people} scores={tastes.map(t => t?.score ?? null)} notes={counts} digits={1} cellClassName={figure} />
+                <ScoreCells people={people} scores={tastes.map(t => t?.score ?? null)} notes={counts} digits={1} />
               ) : (
                 <>
                   <ScoreTrack

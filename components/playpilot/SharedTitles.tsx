@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
 import { inRegion, sortForRegion, type Region, type GroupTitle } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
-import { figureColor, PersonMark, ScoreCells, ScoreTrack } from './ScoreTrack'
+import { CELL_WIDTH, figureColor, PersonMark, ScoreCells, ScoreTrack } from './ScoreTrack'
 import TasteMap, { cellKey, type Cell } from './TasteMap'
 import { titleMeta } from './titleMeta'
 import type { Person } from './types'
@@ -64,7 +64,7 @@ export default function SharedTitles({ people, shared }: { people: Person[]; sha
                 <span
                   key={p.index}
                   title={p.name}
-                  className={cn('flex h-[22px] items-center justify-center', numbered ? 'max-w-9 min-w-0 flex-1 md:w-9 md:flex-none' : 'w-5')}
+                  className={cn('flex h-[22px] items-center justify-center', numbered ? CELL_WIDTH : 'w-5')}
                 >
                   <PersonMark person={p} />
                 </span>
