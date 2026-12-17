@@ -1,15 +1,20 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/SectionHeading'
 import { genreScores, MIN_TITLES_PER_GENRE, NEUTRAL_SCORE } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
-import { CELL_WIDTH, figureColor, PersonLegend, PersonMark, ScoreCells, ScoreTrack } from './ScoreTrack'
+import { CELL_WIDTH, figureColor, MarkRow, PersonLegend, ScoreCells, ScoreTrack } from './ScoreTrack'
 import type { Person } from './types'
+
+/** Genres shown on a phone before asking for the rest. */
+const PHONE_LIMIT = 8
 
 /** How much each person likes each genre. Someone with too few ratings in a genre gets a dash and no mark. */
 export default function GenreTaste({ people }: { people: Person[] }) {
   const genres = useMemo(() => genreScores(people.map(p => p.ratings)), [people])
+  const [all, setAll] = useState(false)
   if (genres.length === 0) return null
 
   const numbered = people[0].numbered
@@ -17,26 +22,19 @@ export default function GenreTaste({ people }: { people: Person[] }) {
   // The header and the rows share these, so the marks stay above their figures.
   const list = cn('grid gap-x-12 px-4 sm:px-6', !wide && 'lg:grid-cols-2')
   const row = cn(
-    'grid items-center gap-x-4 gap-y-1',
+    'grid grid-cols-1 items-center gap-x-2 gap-y-1 md:gap-x-4',
     numbered ? 'md:grid-cols-[minmax(0,1fr)_auto]'
-      : wide ? 'md:grid-cols-[150px_minmax(0,1fr)_auto]'
-        : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[130px_minmax(0,1fr)_auto]'
+      : cn(wide ? 'min-[360px]:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]', wide ? 'md:grid-cols-[150px_minmax(0,1fr)_auto]' : 'md:grid-cols-[130px_minmax(0,1fr)_auto]')
   )
-  // Beside the genre name the columns can't flex: they'd shrink to their content, which differs per row.
-  const figure = wide ? CELL_WIDTH : 'w-9'
-  const figures = cn('flex', numbered ? 'gap-[3px]' : 'gap-3')
+  // Phones get one shaded square per person, beside the genre name when they fit.
+  const square = numbered ? CELL_WIDTH : wide ? 'w-7' : 'w-8'
 
   const header = (
     <>
-      <span className={cn('hidden', wide ? 'md:block' : 'block')} />
-      {!numbered && <span className={cn('hidden', wide ? 'md:block' : 'sm:block')} />}
-      <div className={figures}>
-        {people.map(p => (
-          <span key={p.index} title={p.name} className={cn('flex h-[22px] items-center justify-center', figure)}>
-            <PersonMark person={p} />
-          </span>
-        ))}
-      </div>
+      <span className={numbered ? 'max-md:hidden' : wide ? 'max-[359px]:hidden' : undefined} />
+      {!numbered && <span className="max-md:hidden" />}
+      <MarkRow people={people} width={square} className={numbered ? undefined : 'md:hidden'} />
+      {!numbered && <MarkRow people={people} width="w-9" className="gap-3 max-md:hidden" />}
     </>
   )
 
@@ -44,7 +42,13 @@ export default function GenreTaste({ people }: { people: Person[] }) {
     <>
       <SectionHeading
         title="Taste by genre"
-        caption={`How much each person likes a genre, from their average and how many titles they've rated in it (the small figure). Few ratings keep it near the neutral ${NEUTRAL_SCORE}; fewer than ${MIN_TITLES_PER_GENRE} shows a dash. Widest gap first.`}
+        info={
+          <>
+            <p>How much each person likes a genre, from their average and how many titles they&apos;ve rated in it. On larger screens that number is under the score.</p>
+            <p>Few ratings keep the score near the neutral {NEUTRAL_SCORE}. With fewer than {MIN_TITLES_PER_GENRE} it&apos;s a dash.</p>
+            <p>The genres where people differ most come first.</p>
+          </>
+        }
       >
         <PersonLegend people={people} />
       </SectionHeading>
@@ -55,29 +59,30 @@ export default function GenreTaste({ people }: { people: Person[] }) {
           {!wide && <div className={cn(row, 'py-1.5 max-lg:hidden')}>{header}</div>}
         </div>
         <ul className={cn(list, 'py-2')}>
-          {genres.map(({ genre, tastes, counts }) => (
-            <li key={genre} className={cn(row, 'py-2')}>
+          {genres.map(({ genre, tastes, counts }, i) => (
+            <li key={genre} className={cn(row, 'py-1.5 md:py-2', !all && i >= PHONE_LIMIT && 'max-md:hidden')}>
               <div className="min-w-0 text-sm font-medium">{genre}</div>
               {numbered ? (
                 <ScoreCells people={people} scores={tastes.map(t => t?.score ?? null)} notes={counts} digits={1} />
               ) : (
                 <>
+                  <div className="md:hidden"><ScoreCells people={people} scores={tastes.map(t => t?.score ?? null)} notes={counts} digits={1} width={square} /></div>
                   <ScoreTrack
                     people={people}
                     scores={tastes.map(t => t?.score ?? null)}
-                    className={wide ? 'order-last md:order-none' : 'order-last col-span-2 sm:order-none sm:col-span-1'}
+                    className="max-md:hidden"
                   />
-                  <div className={cn(figures, 'font-mono text-sm font-medium tabular-nums')}>
-                    {people.map((p, i) => {
-                      const taste = tastes[i]
+                  <div className="flex gap-3 font-mono text-sm font-medium tabular-nums max-md:hidden">
+                    {people.map((p, k) => {
+                      const taste = tastes[k]
                       return (
                         <span
                           key={p.index}
-                          title={`${p.name}: ${counts[i]} rated${taste ? `, average ${taste.average.toFixed(1)}` : ''}`}
-                          className={cn('flex flex-col items-center leading-tight', figure, taste ? figureColor(p.index) : 'text-ink-3')}
+                          title={`${p.name}: ${counts[k]} rated${taste ? `, average ${taste.average.toFixed(1)}` : ''}`}
+                          className={cn('flex w-9 flex-col items-center leading-tight', taste ? figureColor(p.index) : 'text-ink-3')}
                         >
                           <span><span className="sr-only">{p.name} </span>{taste?.score.toFixed(1) ?? '–'}</span>
-                          <span className="text-[11px] font-normal text-ink-3">{counts[i]}<span className="sr-only"> rated</span></span>
+                          <span className="text-[11px] font-normal text-ink-3">{counts[k]}<span className="sr-only"> rated</span></span>
                         </span>
                       )
                     })}
@@ -88,6 +93,11 @@ export default function GenreTaste({ people }: { people: Person[] }) {
           ))}
         </ul>
       </div>
+      {genres.length > PHONE_LIMIT && !all && (
+        <Button variant="secondary" size="sm" className="mt-4 w-full md:hidden" onClick={() => setAll(true)}>
+          Show all {genres.length} genres
+        </Button>
+      )}
     </>
   )
 }

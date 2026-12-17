@@ -207,7 +207,7 @@ Same principles, no separate design. Phones get the same components, reflowed:
 - Gutters and the h1 scale with the `clamp()` values above. Nothing else changes size.
 - Card grids drop to one or two columns through `auto-fit`. Stat cards use `minmax(min(100%, 150px), 1fr)` so they pair up on a phone instead of stacking five high.
 - Two-pane layouts (receipt list + detail, pitch + pitch) use `flex-wrap` or `auto-fit` and stack, list first.
-- Tables keep their columns and scroll sideways inside their card. Don't hide columns.
+- Tables keep their columns and scroll sideways inside their card. Don't hide columns. PlayPilot is the exception: its tables become lists with everything in view.
 - Tab bars and segmented controls get `overflow-x: auto` and `white-space: nowrap`; they never wrap a label onto two lines.
 - In tight rows, let names wrap to two lines rather than truncate when the name is the thing being acted on (receipt lines). Truncate when it's reference text (store names, meta lines).
 - Blue Bay Cup keeps its current mobile behaviour.
@@ -242,6 +242,7 @@ All sizes are in px. Use the shadcn primitives in `components/ui/` and restyle t
 - **Stat:** 12px `--ink-3` label (or a mono 11 caps label with a coloured dot), a mono 24–32/500 value with a −0.02em unit set at 13px `--ink-3`, then a 12px scope or delta line.
 - **Card:** `--surface` fill, 1px `--line` border, radius 16, padding 20–24, no shadow.
 - **Data table:** a CSS grid, or a shadcn `Table` restyled. Header row is 44 tall in mono 11 caps `--ink-3`; sortable headers are buttons that turn `--ink` with a ↓/↑ when active. Rows are 48–52 tall with a 1px `--line` top border; hover `--surface-2`. The selected or "yours" row gets an `--accent-soft` wash and an accent dot. Rank 1–3 uses `--ink`, the rest `--ink-3`. No zebra stripes, no coloured header, no left-border accents.
+- **Info icon (`InfoTip`):** longer explanations sit behind a small "i" beside the heading, opened by hover or tap. What the figures cover, and warnings about missing data, stay visible in the caption.
 - **Tooltip / menu:** `--surface` fill, 1px `--line-strong` border, radius 12, `--shadow-pop`. Tooltip rows are a swatch, a muted label and a right-aligned mono value. On data pages, prefer a readout line above the chart that follows hover and defaults to the selected item; it works on touch.
 - **Charts (recharts):** no chart title inside the card; use the section heading plus caption. Axis ticks are mono 10px `--ink-3`. Grid lines are `--line` or none. Highlight one series in `--accent` at 2.5px and draw the rest in `--series-muted` at 1.25px. Win/loss bars use `--pos` / `--neg`.
 - **Pitch (FPL):** flat `--surface` with markings in `--line`, never green. Players are a 40px `--surface-2` circle with the club code in mono, the name, an xPts pill (`--accent-soft` on your XI, `--surface-3` on the opponent's) and the fixture. A `--warn` dot on the circle means under 100% to play; the title says the raw and discounted figures.

@@ -5,7 +5,7 @@ import { Check } from 'lucide-react'
 import { RevealSection } from '@/components/ui/Motion'
 import { Segmented } from '@/components/ui/segmented'
 import { SectionHeading } from '@/components/SectionHeading'
-import { agreement, closestPair, groupTitles, ratersNeeded } from '@/lib/playpilot/compare'
+import { agreement, closestPair, DISLIKED_MAX, groupTitles, LIKED_MIN, ratersNeeded } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
 import GenreTaste from './GenreTaste'
 import { joinNames } from './joinNames'
@@ -58,10 +58,10 @@ export default function Comparison({ profiles }: { profiles: PlayPilotRatingsRes
   const caption =
     members.length < 2 ? 'Turn people on below to see the titles they share.'
       : agreed === null ? (members.length > 2 ? 'Turn someone off to find titles the rest share.' : 'The sections below still work.')
-        : `${shared.length} ${shared.length === 1 ? 'title' : 'titles'} rated by ${raters}. They agree when ${needed < members.length ? 'the scores they gave' : 'their scores'} are at most one point apart.`
+        : `${shared.length} ${shared.length === 1 ? 'title' : 'titles'} rated by ${raters}.`
 
   return (
-    <div className="flex flex-col gap-20">
+    <div className="flex flex-col gap-14 md:gap-20">
       <section>
         <RatingDistributions
           people={people}
@@ -77,7 +77,13 @@ export default function Comparison({ profiles }: { profiles: PlayPilotRatingsRes
           caption={
             <>
               {caption}
-              {closest && ` Of all pairs, ${joinNames(closest.pair.map(i => people[i].name))} agree most, on ${percent(closest.agreement)}.`}
+              {closest && ` ${joinNames(closest.pair.map(i => people[i].name))} agree most, on ${percent(closest.agreement)}.`}
+            </>
+          }
+          info={
+            <>
+              <p>People agree on a title when {needed < members.length ? 'the scores they gave' : 'their scores'} are at most one point apart.{members.length > 4 && ' With five or more people, at least half must have rated it.'}</p>
+              <p>Liked: {LIKED_MIN} or higher from everyone who rated it. Disliked: {DISLIKED_MAX} or lower from everyone. Disagree: three or more points apart.</p>
             </>
           }
         />

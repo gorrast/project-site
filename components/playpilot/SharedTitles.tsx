@@ -1,10 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
 import { inRegion, sortForRegion, type Region, type GroupTitle } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
-import { CELL_WIDTH, figureColor, PersonMark, ScoreCells, ScoreTrack } from './ScoreTrack'
+import { CELL_WIDTH, figureColor, MarkRow, ScoreCells, ScoreTrack } from './ScoreTrack'
 import TasteMap, { cellKey, type Cell } from './TasteMap'
 import { titleMeta } from './titleMeta'
 import type { Person } from './types'
@@ -19,21 +19,20 @@ export default function SharedTitles({ people, shared }: { people: Person[]; sha
 
   const pair = people.length === 2
   const numbered = people[0].numbered
+  // Short enough for all three to fit on a phone.
   const regions: { value: Region; label: string }[] = [
-    { value: 'liked', label: pair ? 'Both liked' : 'Everyone liked' },
-    { value: 'disliked', label: pair ? 'Both disliked' : 'Everyone disliked' },
+    { value: 'liked', label: 'Liked' },
+    { value: 'disliked', label: 'Disliked' },
     { value: 'disagree', label: 'Disagree' },
   ]
 
-  const listed = useMemo(
-    () => sortForRegion(shared.filter(({ scores }) => (cell ? cellKey(scores) === cellKey(cell) : inRegion(scores, region))), region),
-    [shared, region, cell]
-  )
+  const listed = sortForRegion(shared.filter(({ scores }) => (cell ? cellKey(scores) === cellKey(cell) : inRegion(scores, region))), region)
 
   return (
     <div className="flex flex-col gap-4">
       <Segmented<Region | 'square'>
         label="Titles to show"
+        size="sm"
         className="self-start"
         options={regions.map(r => ({ ...r, label: `${r.label} · ${shared.filter(s => inRegion(s.scores, r.value)).length}` }))}
         // A picked square replaces the group, so no group is marked.
@@ -59,17 +58,7 @@ export default function SharedTitles({ people, shared }: { people: Person[]; sha
               {listed.length === 1 ? 'title' : 'titles'}
               {cell && `: ${people[0].name} gave ${cell[0]}, ${people[1].name} gave ${cell[1]}`}
             </p>
-            <div aria-hidden className={cn('flex', numbered ? 'w-full gap-[3px] md:w-auto' : 'gap-3')}>
-              {people.map(p => (
-                <span
-                  key={p.index}
-                  title={p.name}
-                  className={cn('flex h-[22px] items-center justify-center', numbered ? CELL_WIDTH : 'w-5')}
-                >
-                  <PersonMark person={p} />
-                </span>
-              ))}
-            </div>
+            <MarkRow people={people} width={numbered ? CELL_WIDTH : 'w-5'} className={numbered ? 'w-full md:w-auto' : 'gap-2 sm:gap-3'} />
           </div>
           {listed.length === 0 ? (
             <p className="px-6 py-8 text-center text-sm text-ink-3">
@@ -92,8 +81,8 @@ export default function SharedTitles({ people, shared }: { people: Person[]; sha
                   </div>
                   {numbered ? <ScoreCells people={people} scores={scores} /> : (
                     <>
-                      <ScoreTrack people={people} scores={scores} className="order-last col-span-2 sm:order-none sm:col-span-1" />
-                      <div className="flex gap-3 font-mono text-sm font-medium tabular-nums">
+                      <ScoreTrack people={people} scores={scores} className="max-sm:hidden" />
+                      <div className="flex gap-2 font-mono text-sm font-medium tabular-nums sm:gap-3">
                         {people.map((p, i) => (
                           <span key={p.index} className={cn('w-5 text-center', figureColor(p.index))}>
                             <span className="sr-only">{p.name} </span>{scores[i] ?? '–'}

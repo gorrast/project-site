@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FocusEvent } from 'react'
 import { X } from 'lucide-react'
+import { InfoTip } from '@/components/ui/info-tip'
 import { Input } from '@/components/ui/input'
 import { MAX_PEOPLE } from '@/lib/playpilot/compare'
 import { cn } from '@/lib/utils'
@@ -56,8 +57,14 @@ export default function UsernameFields({ initial, onChange, onRemove }: {
   }
 
   return (
-    <fieldset className="w-full min-w-0" onBlur={handleBlur} aria-describedby="playpilot-usernames-hint">
-      <legend className="mb-2 text-[13px] font-medium">PlayPilot usernames</legend>
+    <fieldset className="w-full min-w-0" onBlur={handleBlur} aria-labelledby="playpilot-usernames">
+      <div className="mb-2 flex items-center gap-1.5">
+        <span id="playpilot-usernames" className="text-[13px] font-medium">PlayPilot usernames</span>
+        <InfoTip label="About usernames">
+          <p>One username shows that person&apos;s ratings. Add up to {MAX_PEOPLE} to compare them.</p>
+          <p>On a keyboard, Tab moves to the next field and Enter starts.</p>
+        </InfoTip>
+      </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {fields.map(({ id, name }, i) => {
           const spare = i > 0 && !name
@@ -78,7 +85,8 @@ export default function UsernameFields({ initial, onChange, onRemove }: {
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
-                className={cn('pr-9', spare && 'border-dashed bg-transparent focus-visible:border-solid')}
+                // 16px on phones: iOS zooms in on smaller fields.
+                className={cn('pr-9 max-md:text-base', spare && 'border-dashed bg-transparent focus-visible:border-solid')}
               />
               {name && (
                 <button
@@ -96,9 +104,6 @@ export default function UsernameFields({ initial, onChange, onRemove }: {
           )
         })}
       </div>
-      <p id="playpilot-usernames-hint" className="mt-2 text-[13px] text-ink-3">
-        One shows that person&apos;s ratings, up to {MAX_PEOPLE} are compared. Tab moves to the next, Enter starts.
-      </p>
     </fieldset>
   )
 }

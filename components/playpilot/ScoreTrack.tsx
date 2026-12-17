@@ -83,10 +83,29 @@ const heatStep = (score: number) => (score < 5 ? -1 : score < 6.5 ? 0 : score < 
 /** Width of one person's column, shared by the figures and the marks above them. */
 export const CELL_WIDTH = 'max-w-9 min-w-0 flex-1 md:w-9 md:flex-none'
 
-/** One shaded square per person, for more people than a track can show. `notes` go under the scores. */
-export function ScoreCells({ people, scores, notes, digits = 0 }: { people: Person[]; scores: (number | null)[]; notes?: number[]; digits?: number }) {
+/** Everyone's mark, above columns of the same width and gap. */
+export function MarkRow({ people, width = CELL_WIDTH, className }: { people: Person[]; width?: string; className?: string }) {
   return (
-    <div className="flex gap-[3px] font-mono text-sm font-medium tabular-nums">
+    <div aria-hidden className={cn('flex gap-[3px]', className)}>
+      {people.map(p => (
+        <span key={p.index} title={p.name} className={cn('flex h-[22px] items-center justify-center', width)}>
+          <PersonMark person={p} />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** One shaded square per person, for more people than a track can show. `notes` go under the scores. */
+export function ScoreCells({ people, scores, notes, digits = 0, width = CELL_WIDTH }: {
+  people: Person[]
+  scores: (number | null)[]
+  notes?: number[]
+  digits?: number
+  width?: string
+}) {
+  return (
+    <div className="flex gap-[3px] font-mono text-sm font-medium tabular-nums max-[359px]:text-xs">
       {people.map((p, i) => {
         const score = scores[i]
         return (
@@ -95,12 +114,12 @@ export function ScoreCells({ people, scores, notes, digits = 0 }: { people: Pers
             title={p.name}
             className={cn(
               'flex flex-col items-center justify-center rounded-[6px] py-1 leading-tight',
-              CELL_WIDTH,
+              width,
               score === null ? 'text-ink-3' : (HEAT[heatStep(score)] ?? 'bg-surface-2 text-ink')
             )}
           >
             <span><span className="sr-only">{p.name} </span>{score?.toFixed(digits) ?? '–'}</span>
-            {notes && <span className="text-[10px] font-normal">{notes[i]}<span className="sr-only"> rated</span></span>}
+            {notes && <span className="text-[10px] font-normal max-md:sr-only">{notes[i]}<span className="sr-only"> rated</span></span>}
           </div>
         )
       })}
