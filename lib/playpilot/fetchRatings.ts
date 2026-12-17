@@ -34,6 +34,7 @@ interface TitlesBrowseItem {
   type?: string;
   year?: number;
   genres?: string[];
+  providers?: { name: string; extra_info?: { category?: string } | null }[];
 }
 
 interface TitlesBrowseResponse {
@@ -54,6 +55,7 @@ interface RawRating {
   type: 'movie' | 'series' | null;
   year: number | null;
   genreSlugs: string[];
+  streaming: string[];
 }
 
 function sleep(ms: number): Promise<void> {
@@ -90,6 +92,19 @@ async function fetchGenreMap(): Promise<Map<string, string>> {
   }
 }
 
+// Subscription and ad-funded services; the rest are rentals, purchases and cinemas.
+// "Tele2 Play ⎥ Viaplay" is Viaplay through a reseller, so it's dropped when Viaplay is listed too.
+function streamingServices(item: TitlesBrowseItem): string[] {
+  const names = (item.providers ?? [])
+    .filter(p => ['SVOD', 'AVOD'].includes(p.extra_info?.category ?? ''))
+    .map(p => p.name);
+  const direct = new Set(names.map(name => name.toLowerCase()));
+  return [...new Set(names)].filter(name => {
+    const [, resold] = name.split('⎥');
+    return !resold || !direct.has(resold.trim().toLowerCase());
+  });
+}
+
 function extractItems(data: TitlesBrowseResponse, uuid: string, region: string): RawRating[] {
   const items: RawRating[] = [];
   for (const item of data.results ?? []) {
@@ -102,6 +117,7 @@ function extractItems(data: TitlesBrowseResponse, uuid: string, region: string):
         type: item.type === 'movie' || item.type === 'series' ? item.type : null,
         year: item.year ?? null,
         genreSlugs: item.genres ?? [],
+        streaming: region === 'se' ? streamingServices(item) : [],
       });
     }
   }
@@ -197,10 +213,12 @@ export async function fetchAllRatings(
   const genreMap = await genreMapPromise;
 
   return Array.from(merged.values()).map(r => ({
+    id: r.id,
     title: r.title,
     score: r.score,
     type: r.type,
     year: r.year,
     genres: r.genreSlugs.map(slug => genreMap.get(slug) ?? slug),
+    streaming: r.streaming,
   }));
 }

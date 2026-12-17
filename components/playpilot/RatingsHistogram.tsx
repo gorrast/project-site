@@ -4,6 +4,8 @@ import React, { useState } from 'react'
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import { useReducedMotion } from 'motion/react'
 import { ChartContainer } from '@/components/ui/chart'
+import { ratingStyle } from '@/lib/playpilot/compare'
+import { RatingLevel } from './RatingLevel'
 import { PlayPilotRating } from './types'
 
 interface RatingsHistogramProps {
@@ -27,6 +29,7 @@ export default function RatingsHistogram({ ratings, selectedRating, onSelectRati
 
   const total = ratings.length
   const average = total > 0 ? ratings.reduce((sum, r) => sum + r.score, 0) / total : null
+  const style = ratingStyle(ratings).style
   const shownScore = hovered ?? selectedRating
   const shown = shownScore !== null ? counts[shownScore - 1] : null
 
@@ -54,10 +57,13 @@ export default function RatingsHistogram({ ratings, selectedRating, onSelectRati
             </span>
           </>
         ) : (
-          <span className="text-ink-2">
-            <span className="font-mono font-medium text-ink tabular-nums">{total}</span> titles · average{' '}
-            <span className="font-mono font-medium text-ink tabular-nums">{average?.toFixed(2) ?? '–'}</span>
-          </span>
+          <>
+            <span className="text-ink-2">
+              <span className="font-mono font-medium text-ink tabular-nums">{total}</span> titles · average{' '}
+              <span className="font-mono font-medium text-ink tabular-nums">{average?.toFixed(2) ?? '–'}</span>
+            </span>
+            {style && <RatingLevel level={style.level} />}
+          </>
         )}
       </div>
       <ChartContainer config={{}} className="block h-[clamp(240px,32vw,320px)] w-full aspect-auto">

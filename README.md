@@ -35,11 +35,12 @@ Predicted Fantasy Premier League points per player, shown on a pitch view and in
 
 ### PlayPilot Compare — `/playpilot`
 
-Looks up and compares movie and TV ratings between PlayPilot profiles.
+Looks up movie and TV ratings on PlayPilot profiles. Up to ten profiles can be compared, in any combination: what they all liked or disliked, where they disagree, how each spreads their scores, and what each should watch next. `/playpilot?user=<a>&with=<b>&with=<c>` links straight to a comparison.
 
 - **Stack:** Next.js only — a TypeScript route handler, no Python or database.
-- **Frontend:** `components/playpilot/`
+- **Frontend:** `components/playpilot/`; the comparison and recommendation maths is in `lib/playpilot/compare.ts`
 - **API:** `app/api/playpilot/ratings/route.ts`, with scraping logic in `lib/playpilot/`. It runs on the Edge runtime so it can rotate through regions (non-edge requests get rejected by PlayPilot), and streams retry progress to the client over SSE.
+- **Local development:** `npm run dev` returns made-up ratings, since PlayPilot's Cloudflare blocks most home networks. Any username works; `fail`, `retry`, `empty` and `tiny` act out special cases (`lib/playpilot/dummyRatings.ts`). Set `PLAYPILOT_DATA=live` in `.env.local` to fetch from PlayPilot instead. Preview and production always fetch live and need no setting.
 
 ### Tips — `/tips`
 
