@@ -5,17 +5,13 @@ import { X } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { NativeSelect } from '@/components/ui/native-select'
 import { SectionHeading } from '@/components/SectionHeading'
+import { TYPE_LABELS } from './titleMeta'
 import { PlayPilotRating } from './types'
 
 interface TitleListProps {
   ratings: PlayPilotRating[]
   selectedRating: number | null
   onSelectRating: (score: number | null) => void
-}
-
-const TYPE_LABELS: Record<'movie' | 'series', string> = {
-  movie: 'Film',
-  series: 'TV',
 }
 
 export default function TitleList({ ratings, selectedRating, onSelectRating }: TitleListProps) {

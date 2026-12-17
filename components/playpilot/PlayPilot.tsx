@@ -1,9 +1,12 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Comparison from './Comparison'
 import RatingsHistogram from './RatingsHistogram'
 import TitleList from './TitleList'
+import { countByType, filterByType, TYPE_FILTERS, type TypeFilter } from './typeFilter'
 import { PlayPilotRatingsResponse } from './types'
+import { loadProfile } from '@/lib/playpilot/loadProfile'
 import type { ResolveProfileRetryInfo } from '@/lib/playpilot/resolveProfile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,23 +14,26 @@ import { Segmented } from '@/components/ui/segmented'
 import { RevealHeading, RevealSection } from '@/components/ui/Motion'
 import { SectionHeading } from '@/components/SectionHeading'
 
-type TypeFilter = 'all' | 'movie' | 'series'
+const normalize = (username: string) => username.toLowerCase().replace(/\s+/g, '')
 
-const TYPE_FILTERS: { value: TypeFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'movie', label: 'Movies' },
-  { value: 'series', label: 'TV' },
-]
+interface PlayPilotProps {
+  initialUser: string
+  initialOther: string
+}
 
-export default function PlayPilot() {
-  const [username, setUsername] = useState('')
+export default function PlayPilot({ initialUser, initialOther }: PlayPilotProps) {
+  const [username, setUsername] = useState(initialUser)
+  const [other, setOther] = useState(initialOther)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [data, setData] = useState<PlayPilotRatingsResponse | null>(null)
-  const [retry, setRetry] = useState<ResolveProfileRetryInfo | null>(null)
+  const [profiles, setProfiles] = useState<PlayPilotRatingsResponse[]>([])
+  const [retry, setRetry] = useState<(ResolveProfileRetryInfo & { username: string }) | null>(null)
   const [countdown, setCountdown] = useState(0)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [selectedRating, setSelectedRating] = useState<number | null>(null)
+  const request = useRef<AbortController | null>(null)
+  // PlayPilot blocks lookups at random. When one of two fails, trying again only fetches that one.
+  const kept = useRef(new Map<string, PlayPilotRatingsResponse>())
 
   useEffect(() => {
     if (countdown <= 0) return
@@ -35,81 +41,83 @@ export default function PlayPilot() {
     return () => clearTimeout(timer)
   }, [countdown])
 
-  async function handleGenerate() {
-    const normalized = username.toLowerCase().replace(/\s+/g, '')
-    if (!normalized) return
+  const load = useCallback(async (usernames: string[]) => {
+    request.current?.abort()
+    const controller = new AbortController()
+    const { signal } = controller
+    request.current = controller
 
     setLoading(true)
     setError(null)
-    setData(null)
+    setProfiles([])
     setRetry(null)
     setCountdown(0)
     setTypeFilter('all')
     setSelectedRating(null)
 
     try {
-      const res = await fetch(`/api/playpilot/ratings?username=${encodeURIComponent(normalized)}`)
-
-      if (!res.body) {
-        throw new Error('Failed to fetch ratings')
-      }
-
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-
-        let separatorIndex = buffer.indexOf('\n\n')
-        while (separatorIndex !== -1) {
-          const rawEvent = buffer.slice(0, separatorIndex)
-          buffer = buffer.slice(separatorIndex + 2)
-          separatorIndex = buffer.indexOf('\n\n')
-
-          if (!rawEvent.startsWith('data: ')) continue
-          const event = JSON.parse(rawEvent.slice('data: '.length))
-
-          if (event.type === 'retry') {
-            setRetry(event)
-            setCountdown(Math.round(event.waitMs / 1000))
-          } else if (event.type === 'done') {
-            setData(event as PlayPilotRatingsResponse)
-          } else if (event.type === 'error') {
-            setError(event.error)
-          }
+      const loaded = await Promise.all(usernames.map(async name => {
+        const earlier = kept.current.get(name)
+        if (earlier) return earlier
+        try {
+          const profile = await loadProfile(name, {
+            signal,
+            onRetry: info => {
+              setRetry({ ...info, username: name })
+              setCountdown(Math.round(info.waitMs / 1000))
+            },
+          })
+          kept.current.set(name, profile)
+          return profile
+        } catch (err) {
+          throw new Error(`${name}: ${err instanceof Error ? err.message : 'Failed to fetch ratings'}`)
         }
+      }))
+      if (!signal.aborted) {
+        setProfiles(loaded)
+        kept.current.clear()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch ratings')
+      if (!signal.aborted) setError(`Couldn't load ratings for ${err instanceof Error ? err.message : 'this profile'}. Check the username, or try again in a minute.`)
     } finally {
-      setLoading(false)
-      setRetry(null)
-      setCountdown(0)
+      if (!signal.aborted) {
+        setLoading(false)
+        setRetry(null)
+        setCountdown(0)
+      }
     }
+  }, [])
+
+  // A shared link carries the usernames, so it loads without a click.
+  useEffect(() => {
+    const usernames = [normalize(initialUser), normalize(initialOther)].filter(Boolean)
+    if (usernames.length > 0) load([...new Set(usernames)])
+    return () => request.current?.abort()
+  }, [initialUser, initialOther, load])
+
+  function handleSubmit() {
+    const first = normalize(username)
+    const second = normalize(other)
+    if (!first) return
+    if (first === second) {
+      setError('Both fields have the same username. Enter someone else to compare with, or leave the second field empty.')
+      return
+    }
+    const params = new URLSearchParams({ user: first, ...(second && { with: second }) })
+    window.history.replaceState(null, '', `?${params}`)
+    load(second ? [first, second] : [first])
   }
 
-  const typeFiltered = useMemo(() => {
-    if (!data) return []
-    if (typeFilter === 'all') return data.ratings
-    return data.ratings.filter(r => r.type === typeFilter)
-  }, [data, typeFilter])
+  const data = profiles.length === 1 ? profiles[0] : null
+
+  const typeFiltered = useMemo(() => filterByType(data?.ratings ?? [], typeFilter), [data, typeFilter])
 
   const displayedRatings = useMemo(() => {
     if (selectedRating === null) return typeFiltered
     return typeFiltered.filter(r => Math.round(r.score) === selectedRating)
   }, [typeFiltered, selectedRating])
 
-  const typeCounts = useMemo(() => {
-    if (!data) return { all: 0, movie: 0, series: 0 }
-    return {
-      all: data.ratings.length,
-      movie: data.ratings.filter(r => r.type === 'movie').length,
-      series: data.ratings.filter(r => r.type === 'series').length,
-    }
-  }, [data])
+  const typeCounts = useMemo(() => countByType(data?.ratings ?? []), [data])
 
   function handleSelectRating(score: number) {
     setSelectedRating(prev => (prev === score ? null : score))
@@ -128,33 +136,41 @@ export default function PlayPilot() {
           PlayPilot Compare
         </RevealHeading>
         <p className="max-w-[640px] text-lg leading-relaxed text-pretty text-ink-2">
-          How a PlayPilot user rates films and series, from their public profile.
+          See what two PlayPilot users both like, where they disagree, and what each should watch next.
         </p>
         <form
           className="mt-3 flex flex-wrap items-end gap-3"
-          onSubmit={e => { e.preventDefault(); handleGenerate() }}
+          onSubmit={e => { e.preventDefault(); handleSubmit() }}
         >
           <label className="flex min-w-[min(100%,260px)] flex-col gap-1.5">
-            <span className="text-[13px] font-medium">PlayPilot username</span>
+            <span className="text-[13px] font-medium">Your PlayPilot username</span>
             <Input type="text" value={username} onChange={e => setUsername(e.target.value)} autoComplete="off" />
           </label>
+          <label className="flex min-w-[min(100%,260px)] flex-col gap-1.5">
+            <span className="text-[13px] font-medium">Compare with (optional)</span>
+            <Input type="text" value={other} onChange={e => setOther(e.target.value)} autoComplete="off" />
+          </label>
           <Button type="submit" disabled={loading || !username.trim()}>
-            {loading ? 'Generating…' : 'Generate'}
+            {other.trim() ? (loading ? 'Comparing…' : 'Compare') : loading ? 'Generating…' : 'Generate'}
           </Button>
         </form>
         {loading && (
           <p className="text-sm text-ink-3" aria-live="polite">
             {retry
-              ? `Attempt ${retry.attempt} of ${retry.maxAttempts} failed (HTTP ${retry.status}). Retrying${countdown > 0 ? ` in ${countdown}s` : ''}…`
+              ? `${retry.username}: attempt ${retry.attempt} of ${retry.maxAttempts} failed (HTTP ${retry.status}). Retrying${countdown > 0 ? ` in ${countdown}s` : ''}…`
               : 'Fetching ratings…'}
           </p>
         )}
         {error && (
           <p role="alert" className="text-[13px] text-neg">
-            Couldn&apos;t load ratings: {error}. Check the username, or try again in a minute.
+            {error}
           </p>
         )}
       </section>
+
+      {profiles.length === 2 && (
+        <Comparison key={profiles.map(p => p.username).join()} a={profiles[0]} b={profiles[1]} />
+      )}
 
       {data && (
         data.ratings.length > 0 ? (
