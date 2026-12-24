@@ -43,5 +43,5 @@ export interface EveryoneResponse {
   /** Places of the people who share too few titles with every sampled user to be predicted. */
   missing: number[];
   /** Best `least` first. `expected` follows the order of the people. */
-  picks: { title: TitleInfo; expected: number[]; least: number }[];
+  picks: { title: TitleInfo; expected: number[]; least: number; average: number }[];
 }

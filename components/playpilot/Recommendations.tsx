@@ -33,10 +33,19 @@ function tally(values: string[]): [string, number][] {
   return [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
 }
 
+/** What the list for everyone can be sorted by: the least keen person's expected score, or the group's mean. */
+type GroupSort = 'least' | 'average'
+const GROUP_SORTS: { value: GroupSort; label: string }[] = [
+  { value: 'least', label: 'Lowest' },
+  { value: 'average', label: 'Average' },
+]
+
 /** One row of the list: the big number, then one cell per column person. */
 interface Row {
   title: TitleInfo
   expected: number | null
+  /** Only for everyone. `expected` is the one sorted by. */
+  group?: Record<GroupSort, number>
   cells: (number | null)[]
 }
 
@@ -83,6 +92,7 @@ export default function Recommendations({ people, everyone, pageType }: {
   const [type, setType] = useState('')
   const [genre, setGenre] = useState('')
   const [service, setService] = useState('')
+  const [sort, setSort] = useState<GroupSort>('least')
   const [limit, setLimit] = useState(PAGE)
 
   const forEveryone = receiver === EVERYONE
@@ -104,14 +114,17 @@ export default function Recommendations({ people, everyone, pageType }: {
     }
   }, [people, receiver, forEveryone])
 
+  const otherSort = sort === 'least' ? 'average' : 'least'
   const groupRows = useMemo(
     () =>
       group && 'data' in group
         ? group.data.picks
           .filter(p => pageType === 'all' || p.title.type === pageType)
-          .map(({ title, expected, least }): Row => ({ title, expected: least, cells: expected }))
+          .map(({ title, expected, least, average }): Row => ({ title, expected: sort === 'least' ? least : average, group: { least, average }, cells: expected }))
+          // Ties go by the other score.
+          .sort((x, y) => y.group![sort] - x.group![sort] || y.group![otherSort] - x.group![otherSort])
         : [],
-    [group, pageType]
+    [group, pageType, sort, otherSort]
   )
   const rows = single ? single.rows : groupRows
   // The people with a column: those recommending, or everyone with their own expected score.
@@ -144,6 +157,7 @@ export default function Recommendations({ people, everyone, pageType }: {
   )
   const numbered = people[0]?.numbered ?? false
   const choose = (value: number) => { setReceiver(value); setLimit(PAGE) }
+  const sortBy = (value: GroupSort) => { setSort(value); setLimit(PAGE) }
 
   const groupMissing = group && 'data' in group ? group.data.missing.map(i => people[i].name) : []
   const empty = single
@@ -189,7 +203,7 @@ export default function Recommendations({ people, everyone, pageType }: {
               {group && 'data' in group ? ` ${group.data.poolSize}` : ''} sampled ones, whose scores best predict theirs,
               in the same way as for one person. A title few of them have rated stays close to the person&apos;s usual score.
             </p>
-            <p>The big number is the lowest of those scores, so the list starts with what the least keen person should still like.</p>
+            <p>Sort by the lowest of those scores to start with what the least keen person should still like, or by the average to start with what the group should like most overall.</p>
           </>
         )}
       >
@@ -263,19 +277,26 @@ export default function Recommendations({ people, everyone, pageType }: {
       ) : (
         <div className="rounded-2xl border border-line bg-surface">
           {/* Below lg the table would scroll sideways, so each title becomes a block with everything in view. */}
-          <div aria-hidden className="border-b border-line px-4 py-2.5 font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase sm:px-5 lg:hidden">
-            {single ? 'Expected score' : 'Lowest expected score'}
+          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 sm:px-5 lg:hidden">
+            <span aria-hidden className="font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">Expected score</span>
+            {!single && <Segmented label="Sort by expected score" size="sm" options={GROUP_SORTS} value={sort} onChange={sortBy} />}
           </div>
           <ul className="lg:hidden">
-            {listed.slice(0, limit).map(({ title, cells, expected }) => (
+            {listed.slice(0, limit).map(({ title, cells, expected, group }) => (
               <li key={title.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3.5 border-t border-line px-4 py-3 first:border-t-0 sm:px-5">
                 <span className="font-mono text-xl leading-6 font-medium text-accent-text tabular-nums">
-                  <span className="sr-only">{single ? 'Expected ' : 'Lowest expected '}</span>{expected?.toFixed(1) ?? '–'}
+                  <span className="sr-only">{single ? 'Expected ' : sort === 'least' ? 'Lowest expected ' : 'Average expected '}</span>{expected?.toFixed(1) ?? '–'}
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm leading-6 font-medium">{title.title}</div>
                   <div className="truncate text-xs text-ink-3">{titleMeta(title)}</div>
                   <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
+                    {group && (
+                      <span className="inline-flex gap-1 text-ink-3">
+                        {otherSort === 'least' ? 'Lowest' : 'Average'}
+                        <span className="font-mono font-medium tabular-nums">{group[otherSort].toFixed(1)}</span>
+                      </span>
+                    )}
                     {columns.map((p, i) => cells[i] !== null && (
                       <span key={p.index} className="inline-flex max-w-full gap-1">
                         <span className="truncate">{p.name}</span>
@@ -292,7 +313,17 @@ export default function Recommendations({ people, everyone, pageType }: {
             <Table className={columns.length > 1 ? 'min-w-[860px]' : 'min-w-[640px]'}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-28 text-right">{single ? 'Expected' : 'Lowest'}</TableHead>
+                  {single ? <TableHead className="w-28 text-right">Expected</TableHead> : GROUP_SORTS.map(({ value, label }) => (
+                    <TableHead key={value} aria-sort={sort === value ? 'descending' : undefined} className="w-28 text-right">
+                      <button
+                        type="button"
+                        onClick={() => sortBy(value)}
+                        className={cn('cursor-pointer uppercase hover:text-ink', sort === value ? 'text-ink' : 'text-ink-3')}
+                      >
+                        {label}{sort === value && ' ↓'}
+                      </button>
+                    </TableHead>
+                  ))}
                   <TableHead>Title</TableHead>
                   {numbered ? <TableHead><MarkRow people={columns} /></TableHead> : columns.map(p => (
                     <TableHead key={p.index} className="text-right">
@@ -303,11 +334,13 @@ export default function Recommendations({ people, everyone, pageType }: {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listed.slice(0, limit).map(({ title, cells, expected }) => (
+                {listed.slice(0, limit).map(({ title, cells, expected, group }) => (
                   <TableRow key={title.id}>
-                    <TableCell className="text-right font-mono text-xl font-medium text-accent-text tabular-nums">
-                      {expected?.toFixed(1) ?? '–'}
-                    </TableCell>
+                    {(group ? GROUP_SORTS.map(({ value }) => ({ value, score: group[value] })) : [{ value: sort, score: expected }]).map(({ value, score }) => (
+                      <TableCell key={value} className={cn('text-right font-mono text-xl font-medium tabular-nums', value === sort ? 'text-accent-text' : 'text-ink-3')}>
+                        {score?.toFixed(1) ?? '–'}
+                      </TableCell>
+                    ))}
                     <TableCell className="whitespace-normal">
                       <div className="font-medium">{title.title}</div>
                       <div className="text-xs text-ink-3">{titleMeta(title)}</div>

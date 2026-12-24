@@ -104,7 +104,7 @@ export async function POST(request: Request) {
       poolSize: others.length,
       missing,
       // Drop the score of whichever sampled user the title object came from.
-      picks: picks.map(({ title, expected, least }) => ({ title: { ...title, score: undefined }, expected, least })),
+      picks: picks.map(({ title, ...scores }) => ({ title: { ...title, score: undefined }, ...scores })),
     };
     return json(response);
   } catch (error) {

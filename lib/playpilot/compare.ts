@@ -243,6 +243,8 @@ export interface GroupRecommendation {
   expected: number[]
   /** The lowest of `expected`: the score the least keen member is expected to give. */
   least: number
+  /** The mean of `expected`. */
+  average: number
 }
 
 /**
@@ -250,7 +252,8 @@ export interface GroupRecommendation {
  * POOL_NEIGHBOURS pool users who predict them best each give an estimate, and the estimates are
  * averaged by how well each predicts. combineEstimates isn't used: it treats agreeing estimates as
  * independent evidence, which holds for a few friends but piles up far past 10 with fifty strangers.
- * Few estimates pull the result towards the member's usual score. Best `least` first.
+ * Few estimates pull the result towards the member's usual score. Best `least` first, holding the
+ * `limit` best by `least` and the `limit` best by `average`, so the list can be sorted by either.
  * `missing` lists members who share too few titles with every pool user to be predicted.
  */
 export function recommendForGroup(members: PlayPilotRating[][], pool: PlayPilotRating[][], limit = 300) {
@@ -293,10 +296,11 @@ export function recommendForGroup(members: PlayPilotRating[][], pool: PlayPilotR
       const pull = entry.count / (entry.count + POOL_HALFWAY)
       expected.push(Math.min(10, Math.max(1, usual + pull * (entry.total / entry.weight - usual))))
     }
-    if (expected.length === members.length) picks.push({ title, expected, least: Math.min(...expected) })
+    if (expected.length === members.length) picks.push({ title, expected, least: Math.min(...expected), average: mean(expected) })
   }
-  picks.sort((x, y) => y.least - x.least || sum(y.expected) - sum(x.expected) || x.title.title.localeCompare(y.title.title))
-  return { picks: picks.slice(0, limit), missing }
+  picks.sort((x, y) => y.least - x.least || y.average - x.average || x.title.title.localeCompare(y.title.title))
+  const topAverage = new Set([...picks].sort((x, y) => y.average - x.average).slice(0, limit))
+  return { picks: picks.filter((p, i) => i < limit || topAverage.has(p)), missing }
 }
 
 /**
