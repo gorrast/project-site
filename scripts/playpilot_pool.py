@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
+from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -74,7 +75,7 @@ class Atlas:
             except requests.RequestException as e:
                 if attempt == 3:
                     raise
-                print(f"  network error ({e.__class__.__name__}), retrying", flush=True)
+                tqdm.write(f"  network error ({e.__class__.__name__}), retrying")
                 time.sleep(2**attempt)
                 continue
             if res.status_code in (400, 404):
@@ -251,45 +252,44 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         genres = atlas.genre_names()
-        if not args.no_refresh:
-            for n, uuid in enumerate(existing, 1):
+        if existing and not args.no_refresh:
+            for n, uuid in enumerate(tqdm(existing, desc="Refreshing", unit="user"), 1):
                 try:
                     count = fetch_and_save(uuid)
                 except requests.RequestException as e:
-                    print(f"  [{n}/{len(existing)}] kept old ratings, fetch failed: {e}", flush=True)
+                    tqdm.write(f"  [{n}/{len(existing)}] kept old ratings, fetch failed: {e}")
                     continue
                 if count < args.min_ratings:
                     store.delete(uuid)
                     pool.discard(uuid)
-                    print(f"  [{n}/{len(existing)}] removed: now {count} visible ratings", flush=True)
-                elif n % 25 == 0:
-                    print(f"  refreshed {n}/{len(existing)}", flush=True)
+                    tqdm.write(f"  [{n}/{len(existing)}] removed: now {count} visible ratings")
 
         if not args.no_new and len(pool) < args.target:
             last = atlas.last_listing_page()
             print(f"profile listing ends around page {last}; sampling up to {args.target - len(pool)} new users", flush=True)
-            for page in rng.sample(range(1, last + 1), last):
-                if len(pool) >= args.target:
-                    break
-                profiles = [
-                    p["profile"]
-                    for p in atlas.listing(page) or []
-                    if (p.get("profile") or {}).get("public_profile")
-                    and ((p["profile"].get("counts") or {}).get("ratings") or 0) >= args.min_ratings
-                    and p["profile"].get("uuid") not in pool
-                ]
-                for profile in rng.sample(profiles, min(args.per_page, len(profiles))):
+            with tqdm(total=args.target - len(pool), desc="New users", unit="user") as bar:
+                for page in rng.sample(range(1, last + 1), last):
                     if len(pool) >= args.target:
                         break
-                    uuid = profile["uuid"]
-                    try:
-                        count = fetch_and_save(uuid)
-                    except requests.RequestException as e:
-                        print(f"  skipped one user, fetch failed: {e}", flush=True)
-                        continue
-                    if count >= args.min_ratings:
-                        pool.add(uuid)
-                        print(f"  {len(pool)}/{args.target}: {count} ratings (listing page {page})", flush=True)
+                    profiles = [
+                        p["profile"]
+                        for p in atlas.listing(page) or []
+                        if (p.get("profile") or {}).get("public_profile")
+                        and ((p["profile"].get("counts") or {}).get("ratings") or 0) >= args.min_ratings
+                        and p["profile"].get("uuid") not in pool
+                    ]
+                    for profile in rng.sample(profiles, min(args.per_page, len(profiles))):
+                        if len(pool) >= args.target:
+                            break
+                        uuid = profile["uuid"]
+                        try:
+                            count = fetch_and_save(uuid)
+                        except requests.RequestException as e:
+                            tqdm.write(f"  skipped one user, fetch failed: {e}")
+                            continue
+                        if count >= args.min_ratings:
+                            pool.add(uuid)
+                            bar.update()
             if len(pool) < args.target:
                 print(f"ran out of listing pages at {len(pool)} users; raise --per-page to take more per page", flush=True)
     except Blocked as e:
