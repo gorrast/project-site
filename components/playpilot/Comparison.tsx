@@ -32,6 +32,10 @@ export default function Comparison({ profiles }: { profiles: PlayPilotRatingsRes
     () => profiles.map((p, index) => ({ index, numbered: profiles.length > MARK_COUNT, name: p.username, ratings: filterByType(p.ratings, typeFilter) })),
     [profiles, typeFilter]
   )
+  const everyone = useMemo(
+    () => profiles.map(p => ({ uuid: p.uuid, ratings: p.ratings.map(({ id, score, genres }) => ({ id, score, genres })) })),
+    [profiles]
+  )
   const { members, shared } = useMemo(() => {
     const members = people.filter(p => !excluded.includes(p.index))
     return { members, shared: members.length < 2 ? [] : groupTitles(members.map(p => p.ratings)) }
@@ -126,7 +130,7 @@ export default function Comparison({ profiles }: { profiles: PlayPilotRatingsRes
       </RevealSection>
 
       <RevealSection>
-        <Recommendations people={people} />
+        <Recommendations people={people} everyone={everyone} pageType={typeFilter} />
       </RevealSection>
 
       <RevealSection>

@@ -230,6 +230,79 @@ export function recommend(to: PlayPilotRating[], from: PlayPilotRating[][]): Rec
     )
 }
 
+/** From the sampled users, how many of the best predictors of each person are used. */
+export const POOL_NEIGHBOURS = 50
+/** Each person needs at least this many of their predictors to have rated a title. */
+export const POOL_MIN_ESTIMATES = 2
+/** How many estimates it takes to move halfway from someone's usual score to what the estimates say. */
+const POOL_HALFWAY = 3
+
+export interface GroupRecommendation {
+  title: PlayPilotRating
+  /** One per member. */
+  expected: number[]
+  /** The lowest of `expected`: the score the least keen member is expected to give. */
+  least: number
+  /** The mean of `expected`. */
+  average: number
+}
+
+/**
+ * Titles none of `members` has rated, from `pool`: ratings by other users. For each member, the
+ * POOL_NEIGHBOURS pool users who predict them best each give an estimate, and the estimates are
+ * averaged by how well each predicts. combineEstimates isn't used: it treats agreeing estimates as
+ * independent evidence, which holds for a few friends but piles up far past 10 with fifty strangers.
+ * Few estimates pull the result towards the member's usual score. Best `least` first, holding the
+ * `limit` best by `least` and the `limit` best by `average`, so the list can be sorted by either.
+ * `missing` lists members who share too few titles with every pool user to be predicted.
+ */
+export function recommendForGroup(members: PlayPilotRating[][], pool: PlayPilotRating[][], limit = 300) {
+  const rated = new Set(members.flatMap(ratings => ratings.map(r => r.id)))
+  const titles = new Map<string, PlayPilotRating>()
+  const missing: number[] = []
+
+  const perMember = members.map((ratings, m) => {
+    const neighbours = pool
+      .map(other => ({ other, predictor: scorePredictor(ratings, other) }))
+      .filter(n => n.predictor !== null)
+      .sort((x, y) => x.predictor!.error - y.predictor!.error)
+      .slice(0, POOL_NEIGHBOURS)
+    if (neighbours.length === 0) missing.push(m)
+
+    const sums = new Map<string, { weight: number; total: number; count: number }>()
+    for (const { other, predictor } of neighbours) {
+      const weight = 1 / predictor!.error
+      for (const title of other) {
+        if (rated.has(title.id)) continue
+        titles.set(title.id, title)
+        const entry = sums.get(title.id) ?? { weight: 0, total: 0, count: 0 }
+        entry.weight += weight
+        entry.total += weight * predictor!.predict(title, title.score)
+        entry.count += 1
+        sums.set(title.id, entry)
+      }
+    }
+    return { usual: ratings.length > 0 ? mean(ratings.map(r => r.score)) : NEUTRAL_SCORE, sums }
+  })
+
+  if (missing.length > 0 || members.length === 0) return { picks: [] as GroupRecommendation[], missing }
+
+  const picks: GroupRecommendation[] = []
+  for (const [id, title] of titles) {
+    const expected: number[] = []
+    for (const { usual, sums } of perMember) {
+      const entry = sums.get(id)
+      if (!entry || entry.count < POOL_MIN_ESTIMATES) break
+      const pull = entry.count / (entry.count + POOL_HALFWAY)
+      expected.push(Math.min(10, Math.max(1, usual + pull * (entry.total / entry.weight - usual))))
+    }
+    if (expected.length === members.length) picks.push({ title, expected, least: Math.min(...expected), average: mean(expected) })
+  }
+  picks.sort((x, y) => y.least - x.least || y.average - x.average || x.title.title.localeCompare(y.title.title))
+  const topAverage = new Set([...picks].sort((x, y) => y.average - x.average).slice(0, limit))
+  return { picks: picks.filter((p, i) => i < limit || topAverage.has(p)), missing }
+}
+
 /**
  * How much each person likes each genre, from their average and how many titles they've rated in it:
  * the more ratings, the further the score moves from neutral to the average. Null below
