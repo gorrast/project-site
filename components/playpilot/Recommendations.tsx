@@ -10,15 +10,31 @@ import { MIN_SHARED, RECOMMEND_MIN, recommend, scorePredictor, trackRecord } fro
 import { cn } from '@/lib/utils'
 import { joinNames } from './joinNames'
 import { MarkRow, ScoreCells } from './ScoreTrack'
-import { titleMeta } from './titleMeta'
-import type { Person } from './types'
+import { TYPE_LABELS, titleMeta } from './titleMeta'
+import type { Person, PlayPilotRating } from './types'
 
 const PAGE = 10
 const ANY_SERVICE = 'any'
 
+type Filters = { type: string; genre: string; service: string }
+
+const matchesType = (title: PlayPilotRating, type: string) => type === '' || title.type === type
+const matchesGenre = (title: PlayPilotRating, genre: string) => genre === '' || title.genres.includes(genre)
+const matchesService = (title: PlayPilotRating, service: string) =>
+  service === '' || (service === ANY_SERVICE ? title.streaming.length > 0 : title.streaming.includes(service))
+
+/** How many titles have each value, most first. */
+function tally(values: string[]): [string, number][] {
+  const counts = new Map<string, number>()
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
+  return [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
+}
+
 /** What the others rated highly and one person hasn't rated, for any of the people compared. */
 export default function Recommendations({ people }: { people: Person[] }) {
   const [receiver, setReceiver] = useState(0)
+  const [type, setType] = useState('')
+  const [genre, setGenre] = useState('')
   const [service, setService] = useState('')
   const [limit, setLimit] = useState(PAGE)
 
@@ -37,16 +53,29 @@ export default function Recommendations({ people }: { people: Person[] }) {
     }
   }, [people, receiver])
 
-  const services = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const { title } of picks) for (const s of title.streaming) counts.set(s, (counts.get(s) ?? 0) + 1)
-    return [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
-  }, [picks])
-  // The chosen service can be missing after a switch of person or type.
-  const activeService = service === ANY_SERVICE || services.some(([name]) => name === service) ? service : ''
+  // Each filter's counts take the other two filters into account, so a count is what picking it would list.
+  const { types, genres, services, active } = useMemo(() => {
+    const titles = picks.map(p => p.title)
+    const others = (skip: keyof Filters, f: Filters) =>
+      titles.filter(t =>
+        (skip === 'type' || matchesType(t, f.type)) &&
+        (skip === 'genre' || matchesGenre(t, f.genre)) &&
+        (skip === 'service' || matchesService(t, f.service))
+      )
+    // A chosen value can be missing after a switch of person or the page's type, so it falls back to all.
+    const keep = (value: string, options: [string, number][]) => (options.some(([name]) => name === value) ? value : '')
+    const f: Filters = { type, genre, service }
+    const types = tally(others('type', f).flatMap(t => (t.type ? [t.type] : [])))
+    f.type = keep(type, types)
+    const genres = tally(others('genre', f).flatMap(t => t.genres))
+    f.genre = keep(genre, genres)
+    const services = tally(others('service', f).flatMap(t => t.streaming))
+    f.service = service === ANY_SERVICE ? service : keep(service, services)
+    return { types, genres, services, active: f }
+  }, [picks, type, genre, service])
 
   const listed = picks.filter(({ title }) =>
-    activeService === '' || (activeService === ANY_SERVICE ? title.streaming.length > 0 : title.streaming.includes(activeService))
+    matchesType(title, active.type) && matchesGenre(title, active.genre) && matchesService(title, active.service)
   )
   const givers = joinNames(from.map(p => p.name), 'or')
 
@@ -95,9 +124,33 @@ export default function Recommendations({ people }: { people: Person[] }) {
             {people.map((p, i) => <option key={p.index} value={i}>For {p.name}</option>)}
           </NativeSelect>
           <NativeSelect
+            aria-label="Movie or TV"
+            variant="pill"
+            value={active.type}
+            onChange={e => { setType(e.target.value); setLimit(PAGE) }}
+            className="md:w-[160px]"
+          >
+            <option value="">Movies and TV</option>
+            {types.map(([value, count]) => (
+              <option key={value} value={value}>{value === 'movie' ? 'Movies' : TYPE_LABELS[value as 'series']} ({count})</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="Genre"
+            variant="pill"
+            value={active.genre}
+            onChange={e => { setGenre(e.target.value); setLimit(PAGE) }}
+            className="md:w-[180px]"
+          >
+            <option value="">All genres</option>
+            {genres.map(([name, count]) => (
+              <option key={name} value={name}>{name} ({count})</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
             aria-label="Streaming service"
             variant="pill"
-            value={activeService}
+            value={active.service}
             onChange={e => { setService(e.target.value); setLimit(PAGE) }}
             className="md:w-[210px]"
           >
@@ -114,7 +167,7 @@ export default function Recommendations({ people }: { people: Person[] }) {
         <p className="rounded-2xl border border-dashed border-line-strong px-6 py-8 text-center text-sm text-ink-3">
           {picks.length === 0
             ? `${to.name} has already rated everything ${givers} gave ${RECOMMEND_MIN} or higher.`
-            : 'None of these titles stream there. Pick another service.'}
+            : 'No titles match these filters. Try fewer.'}
         </p>
       ) : (
         <div className="rounded-2xl border border-line bg-surface">
