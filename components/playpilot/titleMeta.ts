@@ -5,6 +5,6 @@ export const TYPE_LABELS: Record<'movie' | 'series', string> = {
   series: 'TV',
 }
 
-export function titleMeta({ type, year, genres }: PlayPilotRating): string {
+export function titleMeta({ type, year, genres }: Pick<PlayPilotRating, 'type' | 'year' | 'genres'>): string {
   return [type && TYPE_LABELS[type], year, ...genres.slice(0, 3)].filter(Boolean).join(', ')
 }

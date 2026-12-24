@@ -27,3 +27,21 @@ export interface PlayPilotRatingsResponse {
   /** Made-up ratings, only in local development. */
   dummy?: boolean;
 }
+
+/** A title without anyone's score, as the recommendations for everyone send it. */
+export type TitleInfo = Omit<PlayPilotRating, 'score'>;
+
+/** What /api/playpilot/everyone needs about each person compared. */
+export interface EveryoneMember {
+  uuid: string;
+  ratings: Pick<PlayPilotRating, 'id' | 'score' | 'genres'>[];
+}
+
+export interface EveryoneResponse {
+  /** Sampled users the predictions came from. */
+  poolSize: number;
+  /** Places of the people who share too few titles with every sampled user to be predicted. */
+  missing: number[];
+  /** Best `least` first. `expected` follows the order of the people. */
+  picks: { title: TitleInfo; expected: number[]; least: number }[];
+}
