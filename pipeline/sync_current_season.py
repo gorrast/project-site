@@ -1,13 +1,13 @@
 import logging
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
 from config import CURRENT_SEASON
-from supabase_client import admin_client, upsert_in_batches
+from supabase_client import admin_client, delete_stale_rows, upsert_in_batches
 
 BOOTSTRAP_URL = "https://fantasy.premierleague.com/api/bootstrap-static/"
-LIVE_URL = "https://fantasy.premierleague.com/api/event/{gw}/live/"
 FIXTURES_URL = "https://fantasy.premierleague.com/api/fixtures/"
 ELEMENT_SUMMARY_URL = "https://fantasy.premierleague.com/api/element-summary/{player_id}/"
 
@@ -128,120 +128,46 @@ def sync_players(
     return team_by_player, position_by_player, teams_by_id, code_by_player
 
 
-def fetch_fixtures(gw: int) -> list[dict]:
-    return get_json(FIXTURES_URL, params={"event": gw})
-
-
-def double_gw_team_ids(fixtures: list[dict]) -> set[int]:
-    counts: dict[int, int] = {}
-    for f in fixtures:
-        counts[f["team_h"]] = counts.get(f["team_h"], 0) + 1
-        counts[f["team_a"]] = counts.get(f["team_a"], 0) + 1
-    return {team_id for team_id, count in counts.items() if count > 1}
-
-
-def single_fixture_rows(
-    live: dict,
-    fixtures: list[dict],
-    double_teams: set[int],
-    team_by_player: dict[int, int],
-    position_by_player: dict[int, str],
-    teams_by_id: dict[int, str],
-    code_by_player: dict[int, int],
-    gw: int,
-) -> list[dict]:
-    team_single_fixture = {}
-    for f in fixtures:
-        if f["team_h"] not in double_teams:
-            team_single_fixture[f["team_h"]] = f
-        if f["team_a"] not in double_teams:
-            team_single_fixture[f["team_a"]] = f
-
-    rows = []
-    for element in live["elements"]:
-        element_id = element["id"]
-        team_id = team_by_player.get(element_id)
-        if team_id is None or team_id in double_teams:
-            continue
-
-        fixture = team_single_fixture.get(team_id)
-        if fixture is None:
-            # Blank gameweek for this player's team.
-            continue
-
-        was_home = fixture["team_h"] == team_id
-        opponent_id = fixture["team_a"] if was_home else fixture["team_h"]
-
-        rows.append(
-            {
-                "player_id": code_by_player.get(element_id),
-                "season": CURRENT_SEASON,
-                "gw": gw,
-                "fixture": fixture["id"],
-                "team": teams_by_id.get(team_id),
-                "position": position_by_player.get(element_id),
-                "opponent_team": teams_by_id.get(opponent_id),
-                "was_home": was_home,
-                **extract_stats(element["stats"]),
-            }
-        )
-    return rows
-
-
-def double_fixture_rows(
-    double_teams: set[int],
-    team_by_player: dict[int, int],
-    position_by_player: dict[int, str],
-    teams_by_id: dict[int, str],
-    code_by_player: dict[int, int],
-    gw: int,
-) -> list[dict]:
-    element_ids = [eid for eid, team_id in team_by_player.items() if team_id in double_teams]
-
-    rows = []
-    for element_id in element_ids:
-        # This endpoint is keyed by the live per-season element id, not code.
-        summary = get_json(ELEMENT_SUMMARY_URL.format(player_id=element_id))
-        team_id = team_by_player.get(element_id)
-        for entry in summary.get("history", []):
-            if entry.get("round") != gw:
-                continue
-            was_home = entry.get("was_home")
-            opponent_id = entry.get("opponent_team")
-            rows.append(
-                {
-                    "player_id": code_by_player.get(element_id),
-                    "season": CURRENT_SEASON,
-                    "gw": gw,
-                    "fixture": entry["fixture"],
-                    "team": teams_by_id.get(team_id),
-                    "position": position_by_player.get(element_id),
-                    "opponent_team": teams_by_id.get(opponent_id) if opponent_id is not None else None,
-                    "was_home": was_home,
-                    **extract_stats(entry),
-                }
-            )
-    return rows
+def fetch_history(element_id: int) -> list[dict]:
+    # Keyed by the live per-season element id, not code.
+    return get_json(ELEMENT_SUMMARY_URL.format(player_id=element_id))["history"]
 
 
 def build_stat_rows(
-    gw: int,
-    team_by_player: dict[int, int],
+    finished_gws: set[int],
     position_by_player: dict[int, str],
     teams_by_id: dict[int, str],
     code_by_player: dict[int, int],
 ) -> list[dict]:
-    fixtures = fetch_fixtures(gw)
-    double_teams = double_gw_team_ids(fixtures)
-    live = get_json(LIVE_URL.format(gw=gw))
+    """One row per player per finished fixture, from each player's per-fixture history. The club is
+    taken from the fixture itself, so a mid-season transfer doesn't move old stats to the new
+    club's matches, and double gameweeks need no special case."""
+    fixtures = {f["id"]: f for f in get_json(FIXTURES_URL)}
+    element_ids = list(code_by_player)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        histories = list(pool.map(fetch_history, element_ids))
 
-    rows = single_fixture_rows(
-        live, fixtures, double_teams, team_by_player, position_by_player, teams_by_id, code_by_player, gw
-    )
-    if double_teams:
-        log.info("GW%d: double gameweek for team ids %s", gw, sorted(double_teams))
-        rows += double_fixture_rows(double_teams, team_by_player, position_by_player, teams_by_id, code_by_player, gw)
-
+    rows = []
+    for element_id, history in zip(element_ids, histories):
+        for entry in history:
+            if entry["round"] not in finished_gws:
+                continue
+            fixture = fixtures[entry["fixture"]]
+            team_id = fixture["team_h"] if entry["was_home"] else fixture["team_a"]
+            rows.append(
+                {
+                    "player_id": code_by_player[element_id],
+                    "season": CURRENT_SEASON,
+                    "gw": entry["round"],
+                    "fixture": entry["fixture"],
+                    "kickoff_time": entry["kickoff_time"],
+                    "team": teams_by_id.get(team_id),
+                    "position": position_by_player.get(element_id),
+                    "opponent_team": teams_by_id.get(entry["opponent_team"]),
+                    "was_home": entry["was_home"],
+                    **extract_stats(entry),
+                }
+            )
     return rows
 
 
@@ -251,14 +177,23 @@ if __name__ == "__main__":
     bootstrap = get_json(BOOTSTRAP_URL)
     team_by_player, position_by_player, teams_by_id, code_by_player = sync_players(bootstrap)
 
-    finished_gws = [e["id"] for e in bootstrap["events"] if e.get("finished") and e.get("data_checked")]
-    log.info("Finished gameweeks so far this season: %s", finished_gws)
+    finished_gws = {e["id"] for e in bootstrap["events"] if e.get("finished") and e.get("data_checked")}
+    log.info("Finished gameweeks so far this season: %s", sorted(finished_gws))
 
-    total_rows = 0
-    for gw in finished_gws:
-        rows = build_stat_rows(gw, team_by_player, position_by_player, teams_by_id, code_by_player)
-        upsert_in_batches(admin_client(), "raw_gameweek_stats", rows)
-        total_rows += len(rows)
-        log.info("GW%d: upserted %d fixture rows", gw, len(rows))
+    rows = build_stat_rows(finished_gws, position_by_player, teams_by_id, code_by_player)
+    client = admin_client()
+    upsert_in_batches(client, "raw_gameweek_stats", rows)
+    log.info("Upserted %d fixture rows across %d gameweeks", len(rows), len(finished_gws))
 
-    log.info("Current-season sync complete: %d total rows across %d gameweeks", total_rows, len(finished_gws))
+    # Rows from before this fix, e.g. stats stored on a transferred player's new club's matches.
+    # Only players whose history was just fetched are touched; anyone else keeps their rows.
+    synced_codes = set(code_by_player.values())
+    deleted = delete_stale_rows(
+        client,
+        "raw_gameweek_stats",
+        CURRENT_SEASON,
+        keep={(r["player_id"], r["fixture"]) for r in rows},
+        in_scope=lambda key: key[0] in synced_codes,
+        max_share=0.05,
+    )
+    log.info("Deleted %d stale fixture rows", deleted)
