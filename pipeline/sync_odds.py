@@ -53,13 +53,14 @@ def get_json(url: str, params: dict | None = None) -> dict | list:
 
 
 def fpl_fixture_index(bootstrap: dict) -> dict[tuple[str, str], int]:
-    """(team_h_name, team_a_name) -> gw, for fixtures not yet played."""
+    """(team_h_name, team_a_name) -> gw, for fixtures not yet kicked off. The Odds API also prices
+    live matches, and storing those would leak the score into the features."""
     teams_by_id = {t["id"]: t["name"] for t in bootstrap["teams"]}
     fixtures = get_json(FIXTURES_URL)
 
     index = {}
     for f in fixtures:
-        if f.get("finished") or f.get("event") is None:
+        if f.get("started") or f.get("finished") or f.get("event") is None:
             continue
         team_h = teams_by_id.get(f["team_h"])
         team_a = teams_by_id.get(f["team_a"])
