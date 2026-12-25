@@ -10,6 +10,9 @@ SEASON_CODES = {
     "2023-24": "2324",
     "2024-25": "2425",
     "2025-26": "2526",
+    # The current season too: replaces the Odds API values stored for played matches, some of
+    # which were taken mid-match. Re-run it after a gameweek to keep played matches consistent.
+    "2026-27": "2627",
 }
 
 TOTALS_LINE = 2.5
@@ -19,9 +22,10 @@ TOTALS_LINE = 2.5
 H2H_COLUMNS_PREFERENCE = [("AvgH", "AvgD", "AvgA"), ("B365H", "B365D", "B365A")]
 TOTALS_COLUMNS_PREFERENCE = [("Avg>2.5", "Avg<2.5"), ("B365>2.5", "B365<2.5")]
 
-# football-data.co.uk team name -> FPL team name. Only names that actually
-# differ need an entry; anything absent is assumed to already match. Unmapped
-# names are logged loudly rather than silently dropped, per the handoff.
+# football-data.co.uk team name -> start of the FPL team name. Names absent here
+# are matched by prefix against that season's FPL names ("Hull" -> "Hull City"),
+# since FPL names some clubs differently from season to season ("Ipswich" in
+# 2024-25, "Ipswich Town" in 2026-27). Unmatched names are logged, not dropped silently.
 FOOTBALL_DATA_TEAM_MAP = {
     "Man United": "Man Utd",
     "Sheffield United": "Sheffield Utd",
@@ -36,8 +40,9 @@ logging.basicConfig(
 log = logging.getLogger("backfill_historical_odds")
 
 
-def map_team_name(name: str) -> str:
-    return FOOTBALL_DATA_TEAM_MAP.get(name, name)
+def map_team_name(name: str, season_teams: set[str]) -> str:
+    prefix = FOOTBALL_DATA_TEAM_MAP.get(name, name)
+    return next((team for team in season_teams if team.startswith(prefix)), prefix)
 
 
 def fetch_match_df(season: str) -> pd.DataFrame:
@@ -88,8 +93,9 @@ def pick_columns(row: pd.Series, candidates: list[tuple]) -> tuple | None:
 
 
 def build_odds_row(row: pd.Series, season: str, gw_lookup: dict[tuple[str, str], int]) -> dict | None:
-    team_h = map_team_name(row["HomeTeam"])
-    team_a = map_team_name(row["AwayTeam"])
+    season_teams = {team for pair in gw_lookup for team in pair}
+    team_h = map_team_name(row["HomeTeam"], season_teams)
+    team_a = map_team_name(row["AwayTeam"], season_teams)
 
     gw = gw_lookup.get((team_h, team_a))
     if gw is None:
