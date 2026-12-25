@@ -1,6 +1,7 @@
 import logging
 import random
 import sys
+from datetime import datetime, timezone
 
 import lightgbm as lgb
 import numpy as np
@@ -15,7 +16,7 @@ from config import (
     SEASON_SAMPLE_WEIGHTS,
     VALIDATION_WINDOW_GAMEWEEKS,
 )
-from supabase_client import admin_client, fetch_all_rows, upsert_in_batches
+from supabase_client import admin_client, delete_stale_rows, fetch_all_rows, upsert_in_batches
 
 logging.basicConfig(
     level=logging.INFO,
@@ -24,8 +25,14 @@ logging.basicConfig(
 )
 log = logging.getLogger("train_and_predict")
 
-EXCLUDED_COLUMNS = {"player_id", "season", "gw", "fixture", "target_points"}
+# chance_of_playing isn't a feature: it only exists for this season, and api/fpl.py already
+# multiplies the prediction by it.
+EXCLUDED_COLUMNS = {"player_id", "season", "gw", "fixture", "target_points", "chance_of_playing"}
 CATEGORICAL_FEATURES = ["position", "opponent_team"]
+ODDS_COLUMNS = ["team_win_prob", "team_draw_prob", "team_loss_prob", "implied_total_goals"]
+RANDOM_SEED = 0
+# FPL renamed the club between seasons; one name, so the model sees one opponent.
+TEAM_NAME_FIXES = {"Ipswich Town": "Ipswich"}
 
 
 def load_and_prepare(client) -> pd.DataFrame:
@@ -44,6 +51,7 @@ def load_and_prepare(client) -> pd.DataFrame:
             continue
         if df[col].dtype == "object" or df[col].dtype == "bool":
             df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["opponent_team"] = df["opponent_team"].replace(TEAM_NAME_FIXES)
     for col in CATEGORICAL_FEATURES:
         df[col] = df[col].astype("category")
     return df
@@ -79,17 +87,10 @@ def determine_validation_window(played: pd.DataFrame) -> tuple[str | None, list[
     return val_season, val_gws
 
 
-def split_train_validation(
-    played: pd.DataFrame, val_season: str, val_gws: list[int]
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Validation is the held-out window; train is the plain COMPLEMENT (not a
-    chronological "everything before" cutoff) -- this is what keeps CURRENT_SEASON's
-    played rows in training even though they're chronologically after a prior
-    season's validation window."""
-    val_mask = (played["season"] == val_season) & (played["gw"].isin(val_gws))
-    val_df = played[val_mask].copy()
-    train_df = played[~val_mask].copy()
-    return train_df, val_df
+def rows_before(played: pd.DataFrame, season: str, gw: int) -> pd.Series:
+    """Rows played before `gw` of `season`. Training only on these keeps every evaluation honest,
+    including the fallback case where validation is the end of last season."""
+    return (played["season"] < season) | ((played["season"] == season) & (played["gw"] < gw))
 
 
 def compute_sample_weights(train_df: pd.DataFrame) -> pd.Series:
@@ -131,59 +132,69 @@ def build_feature_matrix(df: pd.DataFrame, feature_cols: list[str]) -> pd.DataFr
     return df[feature_cols]
 
 
-def sample_hyperparameters() -> dict:
+def sample_hyperparameters(rng: random.Random) -> dict:
     ranges = HYPERPARAM_SEARCH_RANGES
     return {
-        "num_leaves": random.randint(*ranges["num_leaves"]),
-        "learning_rate": random.uniform(*ranges["learning_rate"]),
-        "min_child_samples": random.randint(*ranges["min_child_samples"]),
-        "feature_fraction": random.uniform(*ranges["feature_fraction"]),
+        "num_leaves": rng.randint(*ranges["num_leaves"]),
+        "learning_rate": rng.uniform(*ranges["learning_rate"]),
+        "min_child_samples": rng.randint(*ranges["min_child_samples"]),
+        "feature_fraction": rng.uniform(*ranges["feature_fraction"]),
     }
 
 
-def fit_one_trial(params: dict, X_train, y_train, w_train, X_val, y_val) -> tuple[lgb.LGBMRegressor, float]:
+def with_masked_odds(df: pd.DataFrame) -> pd.DataFrame:
+    """The rows plus a copy with the odds blanked. Most predict-rows past the next gameweek or two
+    have no odds; a model that never saw missing odds reads them as 0 (a sure loss)."""
+    masked = df.copy()
+    masked[ODDS_COLUMNS] = np.nan
+    return pd.concat([df, masked], ignore_index=True)
+
+
+def fit(params: dict, train_df: pd.DataFrame, feature_cols: list[str], n_estimators: int, eval_df=None) -> lgb.LGBMRegressor:
+    """Early-stops on `eval_df` when given; otherwise fits exactly `n_estimators` trees."""
+    train = with_masked_odds(train_df)
     model = lgb.LGBMRegressor(
         objective="regression",
-        n_estimators=1000,
-        num_leaves=params["num_leaves"],
-        learning_rate=params["learning_rate"],
-        min_child_samples=params["min_child_samples"],
-        feature_fraction=params["feature_fraction"],
+        n_estimators=n_estimators,
+        random_state=RANDOM_SEED,
         verbosity=-1,
+        **params,
     )
+    extra = {}
+    if eval_df is not None:
+        extra = {
+            "eval_set": [(build_feature_matrix(eval_df, feature_cols), eval_df["target_points"])],
+            "eval_metric": "rmse",
+            "callbacks": [lgb.early_stopping(stopping_rounds=50, verbose=False)],
+        }
     model.fit(
-        X_train,
-        y_train,
-        sample_weight=w_train,
-        eval_set=[(X_val, y_val)],
-        eval_metric="rmse",
+        build_feature_matrix(train, feature_cols),
+        train["target_points"],
+        sample_weight=compute_sample_weights(train),
         categorical_feature=CATEGORICAL_FEATURES,
-        callbacks=[lgb.early_stopping(stopping_rounds=50, verbose=False)],
+        **extra,
     )
-    val_pred = model.predict(X_val)
-    return model, rmse(y_val, val_pred)
+    return model
 
 
-def run_random_search(X_train, y_train, w_train, X_val, y_val) -> tuple[dict, lgb.LGBMRegressor, float]:
-    """Winning params/model are this search's OUTPUT, not persisted anywhere --
-    determined fresh each run, per the handoff. No fixed random seed."""
-    best_params = None
-    best_model = None
-    best_rmse = float("inf")
-
+def run_random_search(train_df, select_df, feature_cols) -> tuple[dict, int, float]:
+    """Picks parameters and tree count on `select_df` only, so the score reported afterwards comes
+    from gameweeks the search never saw."""
+    rng = random.Random(RANDOM_SEED)
+    best_params, best_trees, best_rmse = None, 0, float("inf")
     for trial in range(1, N_RANDOM_SEARCH_TRIALS + 1):
-        params = sample_hyperparameters()
-        model, val_rmse = fit_one_trial(params, X_train, y_train, w_train, X_val, y_val)
-        log.info("Trial %d/%d: params=%s val_rmse=%.4f", trial, N_RANDOM_SEARCH_TRIALS, params, val_rmse)
+        params = sample_hyperparameters(rng)
+        model = fit(params, train_df, feature_cols, n_estimators=1000, eval_df=select_df)
+        val_rmse = rmse(select_df["target_points"], model.predict(build_feature_matrix(select_df, feature_cols)))
+        log.info("Trial %d/%d: params=%s trees=%d val_rmse=%.4f", trial, N_RANDOM_SEARCH_TRIALS, params, model.best_iteration_, val_rmse)
         if val_rmse < best_rmse:
-            best_params, best_model, best_rmse = params, model, val_rmse
-
-    return best_params, best_model, best_rmse
+            best_params, best_trees, best_rmse = params, model.best_iteration_, val_rmse
+    return best_params, best_trees, best_rmse
 
 
 def log_feature_importance(model: lgb.LGBMRegressor) -> None:
     importances = sorted(zip(model.feature_name_, model.feature_importances_), key=lambda t: -t[1])
-    log.info("Feature importances (gain-based split counts):")
+    log.info("Feature importances (split counts):")
     for name, score in importances:
         log.info("  %-32s %d", name, score)
 
@@ -224,39 +235,41 @@ if __name__ == "__main__":
 
     val_season, val_gws = determine_validation_window(played_df)
     log.info("Validation window: season=%s gws=%s", val_season, val_gws)
-    if not val_gws:
-        log.info("No played gameweeks available for a validation window -- exiting")
+    if len(val_gws) < 2:
+        log.info("Not enough played gameweeks for a validation window -- exiting")
         raise SystemExit(0)
 
-    train_df, val_df = split_train_validation(played_df, val_season, val_gws)
-    log.info("Train rows: %d, validation rows: %d", len(train_df), len(val_df))
-    if train_df.empty or val_df.empty:
-        log.info("Train or validation split is empty -- exiting without training")
+    # First half of the window picks the parameters, second half scores them.
+    half = len(val_gws) // 2
+    select_gws, test_gws = val_gws[:half], val_gws[half:]
+    in_season = played_df["season"] == val_season
+    select_df = played_df[in_season & played_df["gw"].isin(select_gws)]
+    test_df = played_df[in_season & played_df["gw"].isin(test_gws)]
+    train_df = played_df[rows_before(played_df, val_season, select_gws[0])]
+    log.info("Train rows: %d, selection rows: %d, test rows: %d", len(train_df), len(select_df), len(test_df))
+    if train_df.empty or select_df.empty or test_df.empty:
+        log.info("A split is empty -- exiting without training")
         raise SystemExit(0)
-
-    sample_weights = compute_sample_weights(train_df)
-
-    gw_baseline = compute_gameweek_baseline(played_df)
-    baseline_pred = join_baseline_onto_validation(val_df, gw_baseline, train_df)
-    baseline_rmse = rmse(val_df["target_points"], baseline_pred)
-    log.info("Naive %d-gameweek baseline RMSE: %.4f", BASELINE_WINDOW_GAMEWEEKS, baseline_rmse)
 
     feature_cols = [c for c in df.columns if c not in EXCLUDED_COLUMNS]
-    X_train = build_feature_matrix(train_df, feature_cols)
-    y_train = train_df["target_points"]
-    X_val = build_feature_matrix(val_df, feature_cols)
-    y_val = val_df["target_points"]
+    best_params, best_trees, select_rmse = run_random_search(train_df, select_df, feature_cols)
+    log.info("Best params: %s, trees: %d, selection RMSE: %.4f", best_params, best_trees, select_rmse)
 
-    best_params, best_model, best_val_rmse = run_random_search(X_train, y_train, sample_weights, X_val, y_val)
-    improvement = (baseline_rmse - best_val_rmse) / baseline_rmse * 100
-    log.info("Best params: %s", best_params)
+    scored_model = fit(best_params, played_df[rows_before(played_df, val_season, test_gws[0])], feature_cols, best_trees)
+    test_rmse = rmse(test_df["target_points"], scored_model.predict(build_feature_matrix(test_df, feature_cols)))
+    gw_baseline = compute_gameweek_baseline(played_df)
+    baseline_rmse = rmse(test_df["target_points"], join_baseline_onto_validation(test_df, gw_baseline, train_df))
     log.info(
-        "Model RMSE: %.4f vs baseline RMSE: %.4f -- beats naive baseline by %.1f%%",
-        best_val_rmse,
+        "Test gws %s: model RMSE %.4f vs %d-gameweek baseline %.4f -- beats it by %.1f%%",
+        test_gws,
+        test_rmse,
+        BASELINE_WINDOW_GAMEWEEKS,
         baseline_rmse,
-        improvement,
+        (baseline_rmse - test_rmse) / baseline_rmse * 100,
     )
 
+    # The model that predicts is refit on every played row, including the latest gameweeks.
+    best_model = fit(best_params, played_df, feature_cols, best_trees)
     log_feature_importance(best_model)
 
     if predict_df.empty:
@@ -265,5 +278,25 @@ if __name__ == "__main__":
         predict_rows = build_prediction_payload(best_model, predict_df, feature_cols)
         upsert_in_batches(client, "predictions", predict_rows)
         log.info("Upserted %d prediction rows into fpl.predictions", len(predict_rows))
+
+        # fpl.predictions only keeps the latest forecast per fixture; this keeps every run's,
+        # so forecasts made 2-5 gameweeks ahead can be scored later.
+        # shortcut: predict-rows of matches that kicked off before their gameweek finished are
+        # re-predicted (and snapshotted) after kickoff; filter on kickoff_time when scoring.
+        run_at = datetime.now(timezone.utc).isoformat()
+        horizon = dict(zip(zip(predict_df["player_id"], predict_df["fixture"]), predict_df["gameweeks_ahead"]))
+        snapshots = [
+            {"run_at": run_at, "gameweeks_ahead": int(horizon[(r["player_id"], r["fixture"])]), **r}
+            for r in predict_rows
+        ]
+        upsert_in_batches(client, "prediction_snapshots", snapshots)
+
+    # Predictions whose feature row is gone (players who left, a transferred player's old club).
+    # Predictions for played fixtures stay: their feature rows do.
+    current = df[df["season"] == CURRENT_SEASON]
+    deleted = delete_stale_rows(
+        client, "predictions", CURRENT_SEASON, keep=set(zip(current["player_id"], current["fixture"])), max_share=0.5
+    )
+    log.info("Deleted %d stale prediction rows", deleted)
 
     log.info("train_and_predict complete")
