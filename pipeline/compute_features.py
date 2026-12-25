@@ -14,7 +14,7 @@ from feature_utils import (
     orient_team_odds,
 )
 from sync_current_season import BOOTSTRAP_URL, get_json
-from supabase_client import admin_client, fetch_all_rows, upsert_in_batches
+from supabase_client import admin_client, delete_stale_rows, fetch_all_rows, upsert_in_batches
 
 logging.basicConfig(
     level=logging.INFO,
@@ -180,6 +180,7 @@ if __name__ == "__main__":
         ).in_("player_id", inactive_codes).execute()
         log.info("Purged stale predict-rows for %d players no longer in the Premier League", len(inactive_codes))
 
+    predict_rows = []
     if unfinished_gws:
         predict_rows = build_predict_rows(
             active_players, unfinished_gws, teams_by_id, name_to_id, chance_of_playing_by_player, form_snapshot, odds_by_key, now
@@ -188,5 +189,20 @@ if __name__ == "__main__":
         log.info("Part (b): upserted %d predict rows across %d gameweeks", len(predict_rows), len(unfinished_gws))
     else:
         log.info("Part (b): no unfinished gameweeks remaining -- no predict-rows to generate")
+
+    # Rows no longer generated for a fixture this run covers: a transferred player's old club's
+    # matches. Fixtures that kicked off before their gameweek finished aren't covered, so their
+    # pre-kickoff rows (and the predictions made from them) stay.
+    generated = played_rows + predict_rows
+    covered_fixtures = {r["fixture"] for r in generated}
+    deleted = delete_stale_rows(
+        client,
+        "features",
+        CURRENT_SEASON,
+        keep={(r["player_id"], r["fixture"]) for r in generated},
+        in_scope=lambda key: key[0] in current_codes and key[1] in covered_fixtures,
+        max_share=0.05,
+    )
+    log.info("Deleted %d stale feature rows", deleted)
 
     log.info("Feature computation complete")
