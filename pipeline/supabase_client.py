@@ -68,3 +68,34 @@ def fetch_all_rows(
             break
         offset += page_size
     return rows
+
+
+def delete_stale_rows(
+    client: Client,
+    table: str,
+    season: str,
+    keep: set[tuple[int, int]],
+    in_scope=lambda key: True,
+    max_share: float = 1.0,
+) -> int:
+    """Deletes this season's fpl.<table> rows whose (player_id, fixture) is in scope but not in `keep`.
+
+    Upserts never delete, so rows written under an old assumption (a player's previous club, a
+    fixture they no longer have) otherwise live forever. Refuses, without deleting anything, when
+    more than `max_share` of the in-scope rows would go: that means `keep` is incomplete.
+    """
+    existing = fetch_all_rows(client, table, select="player_id,fixture", filters=[("season", season)])
+    scoped = [(r["player_id"], r["fixture"]) for r in existing if in_scope((r["player_id"], r["fixture"]))]
+    stale: dict[int, list[int]] = {}
+    for player_id, fixture in scoped:
+        if (player_id, fixture) not in keep:
+            stale.setdefault(player_id, []).append(fixture)
+
+    count = sum(len(fixtures) for fixtures in stale.values())
+    if scoped and count > max_share * len(scoped):
+        raise RuntimeError(f"{table}: refusing to delete {count} of {len(scoped)} rows -- keep set looks incomplete")
+    for player_id, fixtures in stale.items():
+        client.schema("fpl").table(table).delete().eq("season", season).eq("player_id", player_id).in_(
+            "fixture", fixtures
+        ).execute()
+    return count
