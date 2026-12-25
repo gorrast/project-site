@@ -16,7 +16,8 @@ log = logging.getLogger("backfill_features")
 
 
 def build_feature_rows(df: pd.DataFrame, odds_by_key: dict) -> list[dict]:
-    df = add_shifted_form_features(df)
+    """`df` must already carry the form columns from add_shifted_form_features."""
+    df = df.copy()
     df["fixtures_this_gw"] = df.groupby(["player_id", "season", "gw"])["fixture"].transform("size")
 
     rows = []
@@ -52,14 +53,22 @@ if __name__ == "__main__":
     odds_by_key = build_odds_by_key(odds_rows)
     log.info("Loaded %d fixture_odds rows", len(odds_rows))
 
+    # Form is computed over all seasons at once, the way compute_features.py does for the current
+    # season, so it carries over a season boundary instead of restarting each August.
+    stat_rows = fetch_all_rows(client, "raw_gameweek_stats")
+    all_features = add_shifted_form_features(pd.DataFrame(stat_rows))
+    log.info("Loaded %d raw_gameweek_stats rows", len(stat_rows))
+
+    # Assistant manager rows from earlier runs; upserts alone never remove them.
+    client.schema("fpl").table("features").delete().eq("position", "AM").execute()
+
     total_rows = 0
     for season in SEASONS:
-        stat_rows = fetch_all_rows(client, "raw_gameweek_stats", filters=[("season", season)])
-        if not stat_rows:
+        df = all_features[all_features["season"] == season]
+        if df.empty:
             log.warning("No raw_gameweek_stats rows found for season %s -- skipping", season)
             continue
 
-        df = pd.DataFrame(stat_rows)
         feature_rows = build_feature_rows(df, odds_by_key)
         upsert_in_batches(client, "features", feature_rows)
         total_rows += len(feature_rows)

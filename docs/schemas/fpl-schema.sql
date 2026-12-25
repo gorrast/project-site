@@ -46,6 +46,8 @@ create table fpl.raw_gameweek_stats (
   season text not null,
   gw int not null,                     -- which gameweek this fixture belongs to (not unique alone)
   fixture bigint not null,             -- unique match id within a season; the true grain of this table
+  kickoff_time timestamptz,            -- orders matches for rolling form; fixture ids aren't chronological
+                                        -- (added via: alter table fpl.raw_gameweek_stats add column kickoff_time timestamptz;)
   team text,                           -- player's team for THIS fixture
   position text,                       -- player's position for THIS fixture
   opponent_team text,                  -- text: FPL's numeric team ids are reassigned each season
@@ -156,6 +158,25 @@ create table fpl.predictions (
 );
 
 -- ============================================================
+-- PREDICTION HISTORY — append-only, one row per run per fixture.
+-- fpl.predictions keeps only the latest forecast per fixture, so
+-- this is what lets forecasts made 2-5 gameweeks ahead be scored.
+-- ============================================================
+create table fpl.prediction_snapshots (
+  run_at timestamptz not null,
+  player_id bigint references fpl.players(code),
+  season text not null,
+  gw int not null,
+  fixture bigint not null,
+  gameweeks_ahead int,
+  xpts_mean numeric,
+  xpts_p10 numeric,
+  xpts_p50 numeric,
+  xpts_p90 numeric,
+  primary key (run_at, player_id, season, fixture)
+);
+
+-- ============================================================
 -- GAMEWEEK ROLLUP VIEW
 -- Plain (non-materialized) view is enough at this scale — a handful
 -- of rows per gameweek, recomputed on read, always consistent with
@@ -205,6 +226,7 @@ alter table fpl.features           enable row level security;
 alter table fpl.predictions        enable row level security;
 alter table fpl.fixture_odds       enable row level security;
 alter table fpl.raw_gameweek_stats enable row level security;
+alter table fpl.prediction_snapshots enable row level security;
 
 create policy "public read" on fpl.players     for select to anon using (true);
 create policy "public read" on fpl.features    for select to anon using (true);

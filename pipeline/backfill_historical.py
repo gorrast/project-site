@@ -9,6 +9,7 @@ SEASONS = ["2023-24", "2024-25", "2025-26"]
 
 # player_id/season/gw/fixture are the row key, handled separately in build_stat_rows.
 STAT_COLUMNS = [
+    "kickoff_time",
     "team",
     "position",
     "opponent_team",
@@ -61,10 +62,13 @@ def to_bool(v):
 def fetch_season_df(season: str) -> pd.DataFrame:
     url = f"https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/master/data/{season}/gws/merged_gw.csv"
     try:
-        return pd.read_csv(url, encoding="utf-8-sig")
+        df = pd.read_csv(url, encoding="utf-8-sig")
     except Exception as e:
         log.error("Failed to fetch/parse merged_gw.csv for season %s: %s", season, e)
         sys.exit(1)
+    # 2024-25's assistant manager chip has its own rows; they aren't players. The archive says
+    # GK where the FPL API (and so the current season) says GKP.
+    return df[df["position"] != "AM"].assign(position=df["position"].replace({"GK": "GKP"}))
 
 
 def fetch_teams_map(season: str) -> dict[int, str]:
@@ -168,6 +172,9 @@ def process_season(season: str) -> int:
 
 if __name__ == "__main__":
     log.info("Starting historical backfill for seasons: %s", ", ".join(SEASONS))
+
+    # Assistant manager rows stored by earlier runs; upserts alone never remove them.
+    admin_client().schema("fpl").table("raw_gameweek_stats").delete().eq("position", "AM").execute()
 
     for season in SEASONS:
         row_count = process_season(season)

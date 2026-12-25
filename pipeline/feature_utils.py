@@ -23,18 +23,25 @@ FORM_SPECS: list[tuple[str, str, int]] = [
     ("form_saves_5", "saves", 5),
 ]
 
-SORT_KEY = ["player_id", "season", "gw", "fixture"]
+# Kickoff, not fixture id: ids aren't chronological within a gameweek.
+SORT_KEY = ["player_id", "season", "gw", "kickoff_time"]
+GW_KEY = ["player_id", "season", "gw"]
 
 
 def add_shifted_form_features(df: pd.DataFrame) -> pd.DataFrame:
     """Adds leakage-safe rolling-form columns: for each fixture, only that
-    player's strictly earlier fixtures are used (shift(1) before rolling).
+    player's strictly earlier gameweeks are used (shift(1) before rolling).
     A player's first fixture gets null, not zero, in every form column."""
     df = df.sort_values(SORT_KEY).copy()
+    form_cols = [col for col, _, _ in FORM_SPECS]
     for col, source, window in FORM_SPECS:
         df[col] = df.groupby("player_id")[source].transform(
             lambda s, window=window: pd.to_numeric(s, errors="coerce").rolling(window, min_periods=1).mean().shift(1)
         )
+    # Both matches of a double gameweek share one deadline: the second gets the first's form,
+    # not a window that includes the first match's result.
+    df.loc[df.duplicated(GW_KEY), form_cols] = None
+    df[form_cols] = df.groupby(GW_KEY)[form_cols].ffill()
     return df
 
 
