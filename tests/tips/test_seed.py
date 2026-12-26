@@ -69,19 +69,19 @@ class SeedTest(TipsTestCase):
         self.pg.execute("update tips.tournaments set status = 'active'")
         ann = self.user("Ann")
         self.service.table("tournament_participants").insert({"tournament_id": tid, "user_id": ann}).execute()
-        old = self.pg.execute("select id from tips.teams where code = 'B2'").fetchone()[0]
+        old = self.pg.execute("select id from tips.teams where code = 'E2'").fetchone()[0]
         self.service.table("predictions_advancement").insert(
             {"tournament_id": tid, "user_id": ann, "stage": "r16", "team_id": old}).execute()
         self.service.table("predictions_bonus").insert(
             {"tournament_id": tid, "user_id": ann, "question_key": "top_scoring_team", "answer_team_id": old}).execute()
         data = copy.deepcopy(WWC2027)
         for team in data["teams"]:
-            if team["code"] == "B2":
-                team.update(code="SWE", name="Sweden", replaces="B2", fifa_rank=3)
+            if team["code"] == "E2":
+                team.update(code="HAI", name="Haiti", replaces="E2", fifa_rank=45)
         for match in data["matches"]:
             for side in ("home", "away"):
-                if match.get(side) == "B2":
-                    match[side] = "SWE"
+                if match.get(side) == "E2":
+                    match[side] = "HAI"
         return tid, old, data
 
     def picks(self):
@@ -92,7 +92,7 @@ class SeedTest(TipsTestCase):
         tid, _, data = self.picked_placeholder()
         for _ in range(2):  # the second run is a no-op
             seed(self.service, data)
-            self.assertEqual(self.picks(), ("SWE", "SWE"))
+            self.assertEqual(self.picks(), ("HAI", "HAI"))
             self.assertEqual(self.counts(tid), [32, 64, 6, 7])
 
     def test_swapping_a_placeholder_for_a_team_from_an_earlier_tournament(self):
@@ -100,7 +100,7 @@ class SeedTest(TipsTestCase):
         tid, old, data = self.picked_placeholder()
         for _ in range(2):
             seed(self.service, data)
-            self.assertEqual(self.picks(), ("SWE", "SWE"))
+            self.assertEqual(self.picks(), ("HAI", "HAI"))
             self.assertEqual(self.counts(tid), [32, 64, 6, 7])
         self.assertEqual(self.pg.execute("select count(*) from tips.teams where id = %s", (old,)).fetchone(), (0,))
 
